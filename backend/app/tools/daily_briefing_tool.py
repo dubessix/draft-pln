@@ -297,11 +297,54 @@ class DailyBriefingTool(BaseTool):
                     elif due is None and item["priority"] == "high" and not goals.is_goal(dict(row)):
                         tasks.append({**item, "overdue": False})
                 goal_lines = goals.weekly_lines(conn, now)
+            # Cycle 5 (PH 5.2): the briefing feels continuous, not a cold report —
+            # yesterday's/today's real last focus joins the morning line.
+            try:
+                from backend.app.memory.session_summary import get_last_session_summary
+
+                session_summary = get_last_session_summary(conn, "personal")
+            except Exception:
+                session_summary = None
         rank = {"high": 0, "medium": 1, "low": 2}
         tasks.sort(key=lambda t: (not t["overdue"], rank.get(t["priority"], 1), t["due"] or end_of_day))
         events.sort(key=lambda e: e["start"])
         reminders.sort(key=lambda r: r["at"])
-        return {"events": events, "reminders": reminders, "tasks": tasks, "goals": goal_lines}
+        return {"events": events, "reminders": reminders, "tasks": tasks, "goals": goal_lines,
+                "summary": session_summary}
+
+    @staticmethod
+    def _continuity_phrase(summary: Any, now: datetime.datetime) -> str:
+        """One real continuity phrase, or '' — same honesty rule as arrival."""
+        if not isinstance(summary, dict):
+            return ""
+        latest = summary.get("latest") if isinstance(summary.get("latest"), dict) else {}
+        stamp = summary.get("last_activity_at") or latest.get("timestamp")
+        try:
+            last_at = _as_local(stamp)
+        except Exception:
+            last_at = None
+        if last_at is None:
+            return ""
+        gap_hours = (now - last_at).total_seconds() / 3600
+        if not 0 <= gap_hours <= 72:
+            return ""
+        focus = []
+        for entry in (summary.get("recent_focus") or []):
+            text = entry.get("user") if isinstance(entry, dict) else str(entry)
+            text = re.sub(r"^(?:please\s+)?(?:remember(?:\s+that)?|note\s+down|note|make\s+a\s+note(?:\s+that)?)\s+",
+                          "", str(text or ""), flags=re.IGNORECASE)
+            text = _clean(text)
+            if text:
+                focus.append(text)
+        if not focus:
+            intent = str(latest.get("intent") or "").strip()
+            if intent and intent.lower() != "conversation":
+                focus.append(intent.lower())
+        if not focus:
+            return ""
+        when = "earlier today" if last_at.date() == now.date() else "last time"
+        joined = _join(focus[:2])
+        return f"Picking up from {when}: you were on {joined}"
 
     # -- composing ---------------------------------------------------------
     @staticmethod
@@ -326,6 +369,9 @@ class DailyBriefingTool(BaseTool):
 
         # ---------------- what Ultron SAYS ----------------
         say = [f"{greeting} It's {date_words}."]
+        continuity = self._continuity_phrase(day.get("summary"), now)
+        if continuity:
+            say.append(continuity + ".")  # PH 5.2: continuous, not a cold report
         if include_weather:
             if weather.get("available"):
                 cond = weather.get("condition")

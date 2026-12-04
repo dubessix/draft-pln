@@ -96,12 +96,16 @@ export function planForEvent(event, { hidden, storage = globalThis.localStorage 
   if (event && event.type === 'heads_up' && typeof event.speech === 'string') {
     return {
       action: 'speak', text: event.speech, heading: 'Heads up',
+      // Cycle 2: care moments arrive as Zora; system heads-up stays Ultron.
+      personality: event.personality === 'zora' || event.personality === 'ultron' ? event.personality : undefined,
       items: [{ key: `heads_${event.kind}_${event.title}_${event.minutes}`, title: cleanTitle(event.title), kind: 'heads_up' }],
     };
   }
   if (event && event.type === 'arrival_briefing' && typeof event.speech === 'string') {
     return {
       action: 'speak', text: event.speech, heading: 'Welcome back',
+      // Cycle 2 (F2): with her care follow-up inside, Zora delivers the briefing.
+      personality: event.personality === 'zora' || event.personality === 'ultron' ? event.personality : undefined,
       items: [{ key: `arrival_${Date.now()}`, title: 'Welcome back briefing', kind: 'arrival' }],
     };
   }

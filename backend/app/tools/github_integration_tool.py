@@ -56,6 +56,13 @@ class GitHubIntegrationTool(BaseTool):
         )
         self.workspace_root = Path(__file__).resolve().parent.parent.parent.parent
 
+    def permission_for_arguments(self, arguments: Dict[str, Any]) -> int:
+        """Read-only Dev Power actions run without the level-2 confirmation;
+        anything that writes (commit_push, create_repo, create_pr) stays gated."""
+        if str(arguments.get("action", "")).lower() in {"status", "draft_commit"}:
+            return 1
+        return self.permission_level
+
     # -- secure, arg-based git execution -----------------------------------
     async def _execute_git(self, args: List[str]) -> str:
         """Run a git command with an ARG LIST (no shell), returning stdout."""
@@ -114,6 +121,14 @@ class GitHubIntegrationTool(BaseTool):
         github_token = os.getenv(f"GITHUB_TOKEN_{account}") or os.getenv("GITHUB_TOKEN")
         account_owner = os.getenv(f"GITHUB_USERNAME_{account}") or os.getenv("GITHUB_USERNAME")
 
+        # Read-only local actions work WITHOUT any token — they report the real
+        # machine/repo state honestly (Dev Power surface, batch D).
+        if action == "status":
+            return await self._dev_status()
+
+        if action == "draft_commit":
+            return await self._draft_commit_message()
+
         # Honest availability: no real token -> GitHub is unavailable.
         if not github_token or "your_github" in github_token or "placeholder" in github_token.lower():
             return {
@@ -149,6 +164,69 @@ class GitHubIntegrationTool(BaseTool):
             return await self._search_code(github_token, owner, repo_name, search_query)
 
         return {"success": False, "error": f"Unsupported action '{action}'.", "data": {}}
+
+    async def _dev_status(self) -> Dict[str, Any]:
+        """Dev Power status: real account config + real repo state, honest always."""
+        accounts = {}
+        for index in (1, 2):
+            token_present = bool(os.getenv(f"GITHUB_TOKEN_{index}"))
+            accounts[f"account_{index}"] = {
+                "configured": token_present,
+                "username": os.getenv(f"GITHUB_USERNAME_{index}") or None,
+            }
+        try:
+            branch = (await self._execute_git(["rev-parse", "--abbrev-ref", "HEAD"])).strip()
+        except Exception:
+            branch = None
+        try:
+            dirty = [line for line in (await self._execute_git(["status", "--porcelain"])).splitlines() if line.strip()]
+        except Exception:
+            dirty = []
+        any_configured = any(item["configured"] for item in accounts.values())
+        return {
+            "success": True,
+            "data": {
+                "configured": any_configured,
+                "accounts": accounts,
+                "branch": branch,
+                "changed_files": len(dirty),
+                "changes": dirty[:12],
+                "message": (
+                    f"{sum(1 for i in accounts.values() if i['configured'])} of 2 GitHub accounts configured; "
+                    f"branch {branch or 'unknown'} with {len(dirty)} changed file(s)."
+                ),
+            },
+            "error": None,
+        }
+
+    async def _draft_commit_message(self) -> Dict[str, Any]:
+        """Draft a conventional-style commit message from the REAL diff —
+        read-only; nothing is staged or committed by this action."""
+        try:
+            dirty = [line for line in (await self._execute_git(["status", "--porcelain"])).splitlines() if line.strip()]
+            stat = (await self._execute_git(["diff", "--stat", "HEAD"])).strip().splitlines()
+        except Exception as exc:
+            return {"success": True, "data": {"draft": None, "message": f"No repository state to draft from: {exc}"}, "error": None}
+        if not dirty:
+            return {"success": True, "data": {"draft": None, "message": "Nothing to commit — the working tree is clean."}, "error": None}
+
+        files = [line.strip().split(None, 1)[-1].strip() for line in dirty if line.strip()]
+        areas = sorted({f.split("/")[0] for f in files})
+        touched = len(files)
+        has_tests = any("test" in f.lower() for f in files)
+        has_docs = any(f.endswith(".md") or f.startswith("docs") for f in files)
+        kind = "test" if has_tests and touched == sum(1 for f in files if "test" in f.lower()) else (
+            "docs" if has_docs and touched == sum(1 for f in files if f.endswith(".md") or f.startswith("docs")) else "feat"
+        )
+        subject = f"{kind}: update {touched} file{'s' if touched != 1 else ''} in {areas[0] if len(areas) == 1 else ', '.join(areas[:3])}"
+        body_lines = [f"- {f}" for f in files[:5]]
+        stat_line = next((line for line in reversed(stat) if "changed" in line), "")
+        draft = subject + ("\n\n" + "\n".join(body_lines) if body_lines else "")
+        return {
+            "success": True,
+            "data": {"draft": draft, "subject": subject, "files": files[:12], "stat": stat_line, "message": "Draft ready — review and edit before commit_push."},
+            "error": None,
+        }
 
     async def _commit_and_push(self, token: str, owner: str, commit_message: str) -> Dict[str, Any]:
         # Reject metacharacters in the commit message (defense-in-depth).

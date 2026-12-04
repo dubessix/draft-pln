@@ -52,8 +52,11 @@ class TestReferenceStyleLeftPanel(unittest.TestCase):
     def test_app_shell_passes_real_backend_state_to_left_panel(self):
         shell = (ROOT / "frontend" / "src" / "components" / "AppShell.jsx").read_text(encoding="utf-8")
         self.assertIn("<SidebarTabs systemMetrics={systemMetrics} backendStatus={backendStatus}", shell)
-        panels = (ROOT / "frontend" / "src" / "components" / "WorkspacePanels.jsx").read_text(encoding="utf-8")
-        self.assertIn("<LeftPanel systemMetrics={systemMetrics} backendStatus={backendStatus} />", panels)
+        # The ref redesign routes the left column through YourWorldPanel
+        # (YOUR WORLD | SYSTEM); the System tab must still receive the REAL
+        # backend state, never sample data.
+        world = (ROOT / "frontend" / "src" / "components" / "YourWorldPanel.jsx").read_text(encoding="utf-8")
+        self.assertIn("<LeftPanel systemMetrics={systemMetrics} backendStatus={backendStatus} />", world)
 
     def test_sparkline_points_are_derived_only_from_reported_values(self):
         script = f"""

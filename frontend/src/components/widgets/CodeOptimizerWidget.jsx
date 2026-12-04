@@ -46,10 +46,10 @@ export default function CodeOptimizerWidget() {
   };
 
   return (
-    <div className="flex flex-col h-full w-full font-mono text-[10px] text-white/90 p-4 space-y-4 overflow-y-auto custom-scrollbar">
+    <div className="flex flex-col gap-2.5">
       
       {/* Header */}
-      <div className="flex justify-between items-center border-b border-white/5 pb-2">
+      <div className="uw-section-title">
         <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-widest text-[#7DD3FC] uppercase">
           <Zap size={13} strokeWidth={1.8} aria-hidden="true" />
           SOLID Code Optimizer
@@ -57,24 +57,24 @@ export default function CodeOptimizerWidget() {
       </div>
 
       {/* Inputs Form */}
-      <form onSubmit={handleOptimize} className="space-y-2 bg-white/[0.01] border border-white/5 p-2 rounded-sm text-[8px] uppercase">
+      <form onSubmit={handleOptimize} className="uw-section">
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="text-white/40 block mb-1">Target Code Path</label>
+            <label className="uw-label">Target Code Path</label>
             <input 
               type="text" 
               placeholder="e.g. backend/app/main.py"
               value={filepath}
               onChange={e => setFilepath(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-sm px-2 py-1 focus:outline-none focus:border-[#7DD3FC]/50 text-white placeholder-white/20 text-[9px]"
+              className="uw-input"
             />
           </div>
           <div>
-            <label className="text-white/40 block mb-1">Optimization Goal</label>
+            <label className="uw-label">Optimization Goal</label>
             <select
               value={optType}
               onChange={e => setOptType(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-sm px-1 py-1 focus:outline-none focus:border-[#7DD3FC]/50 text-white text-[9px]"
+              className="uw-select"
             >
               <option value="solid" className="bg-[#1E1E24]">SOLID Rules</option>
               <option value="performance" className="bg-[#1E1E24]">Performance</option>
@@ -118,15 +118,15 @@ export default function CodeOptimizerWidget() {
           {/* Metadata Grid */}
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="bg-white/5 p-1 rounded-sm">
-              <div className="text-white/40">Classes</div>
+              <div className="uw-item-sub">Classes</div>
               <div className="font-bold text-white text-[10px]">{results.ast_metrics.num_classes}</div>
             </div>
             <div className="bg-white/5 p-1 rounded-sm">
-              <div className="text-white/40">Functions</div>
+              <div className="uw-item-sub">Functions</div>
               <div className="font-bold text-white text-[10px]">{results.ast_metrics.num_functions}</div>
             </div>
             <div className="bg-white/5 p-1 rounded-sm">
-              <div className="text-white/40">Complexity</div>
+              <div className="uw-item-sub">Complexity</div>
               <div className="font-bold text-[#7DD3FC] truncate">{results.ast_metrics.complexity_score}</div>
             </div>
           </div>

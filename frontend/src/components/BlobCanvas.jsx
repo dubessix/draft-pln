@@ -59,8 +59,8 @@ function stateProfile(aiState, amplitude) {
 
 // Orb size in CSS pixels (V2 Step D: ~25% smaller than before, 520/640, so the
 // core takes less room and the old PC paints fewer pixels; look unchanged).
-export const CORE_SIZE = 400;
-export const CORE_SIZE_FULL_HD = 480;
+export const CORE_SIZE = 432;
+export const CORE_SIZE_FULL_HD = 512;
 export function coreSize(fullHd) {
   return fullHd ? CORE_SIZE_FULL_HD : CORE_SIZE;
 }

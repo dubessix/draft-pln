@@ -147,7 +147,24 @@ def initialize_database(conn: sqlite3.Connection) -> None:
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
     """)
-    
+
+    # 6. Notes (V2.1): local quick notes the assistant can create, list, search
+    # and delete. Plain local storage — never sent anywhere on its own.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS notes (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            content TEXT NOT NULL DEFAULT '',
+            tags TEXT NOT NULL DEFAULT '',
+            project_id TEXT NOT NULL DEFAULT 'personal',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+    """)
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes (project_id, updated_at);"
+    )
+
     conn.commit()
 
     # Phase 9: apply any pending schema migrations (idempotent).

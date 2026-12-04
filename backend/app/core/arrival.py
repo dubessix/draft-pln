@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import os
+import re
 import threading
 from pathlib import Path
 from typing import Optional
@@ -117,6 +118,7 @@ def _gather(since: _dt.datetime, now: _dt.datetime, with_goals: bool = False) ->
     from backend.app.database.db import get_db_connection
 
     since_utc = since.astimezone(_dt.timezone.utc).isoformat()
+    session_summary = None
     with get_db_connection() as conn:
         missed = [dict(r) for r in conn.execute(
             "SELECT title, type, fired_at FROM reminder_inbox WHERE fired_at >= ? ORDER BY fired_at LIMIT 20",
@@ -126,6 +128,12 @@ def _gather(since: _dt.datetime, now: _dt.datetime, with_goals: bool = False) ->
             "WHERE status != 'done' LIMIT 200")]
         events = [dict(r) for r in conn.execute("SELECT title, start_time FROM calendar_events LIMIT 500")]
         goal_lines = goals.weekly_lines(conn, now) if with_goals else []
+        try:
+            from backend.app.memory.session_summary import get_last_session_summary
+
+            session_summary = get_last_session_summary(conn, "personal")
+        except Exception as summary_exc:
+            print(f"[ARRIVAL] continuity skipped: {summary_exc}")
     end_of_day = now.replace(hour=23, minute=59, second=59)
     today_tasks = []
     for task in tasks:
@@ -142,6 +150,11 @@ def _gather(since: _dt.datetime, now: _dt.datetime, with_goals: bool = False) ->
         if start is not None and now <= start <= now + _dt.timedelta(hours=24):
             upcoming.append({**event, "_start": start})
     upcoming.sort(key=lambda e: e["_start"])
+    last_session = None
+    if isinstance(session_summary, dict) and (
+        session_summary.get("recent_focus") or (session_summary.get("latest") or {}).get("intent")
+    ):
+        last_session = session_summary
     from backend.app.core import plan_context, proactive
 
     try:
@@ -153,7 +166,42 @@ def _gather(since: _dt.datetime, now: _dt.datetime, with_goals: bool = False) ->
     if next_event and any(_clean(next_event["title"]) in line for line in plan):
         next_event = None  # the countdown already says it
     return {"missed": missed, "tasks": today_tasks, "next_event": next_event, "plan": plan,
+            "last_session": last_session,
             "followup": proactive.briefing_followup(now, all_events), "goals": goal_lines}
+
+
+def _continuity_sentence(summary, now: _dt.datetime) -> str:
+    """One line from the real last-session digest, or '' — never invented.
+
+    Continuity means recent: the last session must sit inside the past 72 hours,
+    otherwise it is archaeology, not a welcome back."""
+    if not isinstance(summary, dict):
+        return ""
+    latest = summary.get("latest") if isinstance(summary.get("latest"), dict) else {}
+    stamp = summary.get("last_activity_at") or latest.get("timestamp")
+    last_at = _as_local(stamp)
+    if last_at is None:
+        return ""
+    gap_hours = (now - last_at).total_seconds() / 3600
+    if not 0 <= gap_hours <= 72:
+        return ""
+    focus = []
+    for entry in (summary.get("recent_focus") or []):
+        text = entry.get("user") if isinstance(entry, dict) else str(entry)
+        # spoken focus, not command echo: drop the command wrapper
+        text = re.sub(r"^(?:please\s+)?(?:remember(?:\s+that)?|note\s+down|note|make\s+a\s+note(?:\s+that)?)\s+",
+                      "", text, flags=re.IGNORECASE)
+        text = _clean(text)
+        if text:
+            focus.append(text)
+    focus = focus[:2]
+    when = "earlier today" if last_at.date() == now.date() else "last time"
+    if focus:
+        return f"Picking up where we left off {when}: you were on {_join(focus)}."
+    intent = str(latest.get("intent") or "").strip()
+    if intent and intent.lower() != "conversation":
+        return f"Picking up where we left off {when}: you were on {intent.lower()}."
+    return ""
 
 
 def _greeting(now: _dt.datetime, owner: str) -> str:
@@ -163,6 +211,9 @@ def _greeting(now: _dt.datetime, owner: str) -> str:
 
 def compose(data: dict, now: _dt.datetime, owner: str = "Sir") -> str:
     sentences = [_greeting(now, owner)]
+    continuity = _continuity_sentence(data.get("last_session"), now)
+    if continuity:
+        sentences.append(continuity)  # he FEELS the continuity, from real data only
     sentences.extend(data.get("plan") or [])  # what matters most first: countdown + plan progress
     if data.get("followup"):
         sentences.append(data["followup"])
@@ -224,6 +275,10 @@ def briefing(force: bool = False, now: Optional[_dt.datetime] = None, owner: str
     return {
         "type": "arrival_briefing",
         "speech": compose(data, now, owner),
+        # Cycle 2 (F2): when her care follow-up rides in the briefing
+        # ("How did the exam go?"), SHE delivers the briefing. Otherwise it is
+        # the butler's welcome back.
+        "personality": "zora" if data.get("followup") else "ultron",
         "away_minutes": int(away // 60) if away is not None else None,
         "missed": [_clean(m["title"]) for m in data["missed"]],
         "tasks": [_clean(t["title"]) for t in data["tasks"][:5]],
@@ -262,7 +317,7 @@ def due_warnings(now: Optional[_dt.datetime] = None, owner: str = "Sir") -> list
             if 0 <= minutes <= TASK_WARN_MINUTES and key not in warned:
                 warned.add(key)
                 out.append({"type": "heads_up", "kind": "deadline", "title": _clean(task["title"]),
-                            "minutes": minutes,
+                            "minutes": minutes, "personality": "ultron",
                             "speech": f"{owner}, heads up: {_clean(task['title'])} is due in {_minutes_text(minutes)}."})
         for event in events:
             if str(event.get("category") or "").startswith("plan"):
@@ -271,7 +326,7 @@ def due_warnings(now: Optional[_dt.datetime] = None, owner: str = "Sir") -> list
                     if key not in warned:
                         warned.add(key)
                         out.append({"type": "heads_up", "kind": "plan", "title": _clean(event["title"]),
-                                    "minutes": 0, "speech": speech})
+                                    "minutes": 0, "personality": "ultron", "speech": speech})
                 continue
             start = _as_local(event["start_time"])
             if start is None:
@@ -281,7 +336,7 @@ def due_warnings(now: Optional[_dt.datetime] = None, owner: str = "Sir") -> list
             if 0 <= minutes <= EVENT_WARN_MINUTES and key not in warned:
                 warned.add(key)
                 out.append({"type": "heads_up", "kind": "event", "title": _clean(event["title"]),
-                            "minutes": minutes,
+                            "minutes": minutes, "personality": "ultron",
                             "speech": f"{owner}, {_clean(event['title'])} starts in {_minutes_text(minutes)}, at {_clock(start)}."})
         if out:
             state["warned"] = sorted(warned)[-500:]

@@ -121,11 +121,13 @@ class TestLazyRegistryPreservation(unittest.TestCase):
             registry = ToolRegistry()
             ids = registry.get_registered_ids()
 
-        self.assertEqual(len(ids), 81)  # +show_widget (4), +6 PC tools (6), +jarvis_actions (7), +browser_tabs (V2 C), +routine (V2 D), +browser_page (final list 4)
+        self.assertEqual(len(ids), 83)  # +show_widget (4), +6 PC tools (6), +jarvis_actions (7), +browser_tabs (V2 C), +routine (V2 D), +browser_page (final list 4), +manage_note +fetch_page (V2.1)
         self.assertEqual(len(ids), len(set(ids)))
         self.assertIn("database_restore", ids)
         self.assertIn("spotify_current_track", ids)
         self.assertIn("show_widget", ids)
+        self.assertIn("manage_note", ids)
+        self.assertIn("fetch_page", ids)
         module_import.assert_not_called()
 
     def test_every_registered_tool_remains_selectable_by_explicit_name(self):

@@ -66,11 +66,11 @@ export default function FileExplorerWidget() {
   const btn = "text-[8px] px-2 py-1 border border-white/10 text-white/70 rounded-sm uppercase hover:bg-white/5";
 
   return (
-    <div className="space-y-2 font-mono text-[9px]">
+    <div className="flex flex-col gap-2.5">
       <form onSubmit={go} className="flex gap-2">
         <input value={input} onChange={e=>setInput(e.target.value)} placeholder="any path, e.g. /etc or ~/Desktop/jerry"
-          className="flex-1 bg-white/[0.02] border border-white/10 rounded-sm px-2 py-1 text-[9px] placeholder-white/20 focus:outline-none" />
-        <button type="submit" className="text-[8px] px-2 py-1 border border-emerald-500/20 text-emerald-400 rounded-sm uppercase">Go</button>
+          className="uw-input" style={{ flex: 1, minWidth: 0 }} />
+        <button type="submit" className="uw-btn uw-btn-primary uw-btn-sm">Go</button>
         <button type="button" onClick={goUp} disabled={!parent} title="Up one folder"
           className={`${btn} flex items-center gap-1 disabled:opacity-30`}><ArrowUp size={10} />Up</button>
       </form>
@@ -83,9 +83,9 @@ export default function FileExplorerWidget() {
         <button type="button" onClick={() => load(rootOf(path))} className={btn} title="Top of the disk">{rootOf(path)}</button>
       </div>
       <div className="text-[8px] text-white/60 break-all" title={path}>
-        <span className="text-[#7DD3FC]">at </span>{path || "…"}
+        <span className="uw-status">at </span>{path || "…"}
       </div>
-      {error && <p className="text-rose-400">{error}</p>}
+      {error && <p className="uw-error">{error}</p>}
       {loading ? <p className="text-white/25">Loading…</p> : (
         <div className="space-y-1 max-h-40 overflow-y-auto">
           {!error && entries.length === 0 && <p className="text-white/25">(empty folder)</p>}
@@ -98,7 +98,7 @@ export default function FileExplorerWidget() {
                   : <FileText size={12} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />}
                 <span className="truncate">{e.name}</span>
               </span>
-              <span className="text-white/30 text-[8px]">{e.type === "file" && e.size ? e.size : ""}</span>
+              <span className="uw-meta">{e.type === "file" && e.size ? e.size : ""}</span>
             </button>
           ))}
         </div>

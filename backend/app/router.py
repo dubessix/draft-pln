@@ -84,6 +84,10 @@ class ChatResponse(BaseModel):
         None, description="Welcome-back briefing when the owner returns after 2+ hours (V2 Step 8).",
     )
 
+class VoiceLanguageRequest(BaseModel):
+    language: str
+
+
 class VoicePreferenceRequest(BaseModel):
     alias: str = Field(..., min_length=1, max_length=48)
     canonical: str = Field(..., min_length=1, max_length=48)
@@ -208,6 +212,44 @@ async def save_voice_preference(request: VoicePreferenceRequest) -> dict:
         "canonical": request.canonical,
         "aliases": aliases,
     }
+
+
+@api_router.get("/voice/language", status_code=status.HTTP_200_OK)
+async def read_voice_language() -> dict:
+    """Cycle 3 (PH 3.1): the saved listening language for the browser recognizer."""
+    from backend.app.core.voice_preferences import get_recognition_language
+
+    return {"language": get_recognition_language(),
+            "choices": list(("en-IN", "en-GB", "en-US", "hi-IN"))}
+
+
+@api_router.post("/voice/language", status_code=status.HTTP_200_OK)
+async def save_voice_language(request: VoiceLanguageRequest) -> dict:
+    """Persist the listening language the owner chose."""
+    from backend.app.core.voice_preferences import (
+        ALLOWED_RECOGNITION_LANGUAGES,
+        set_recognition_language,
+    )
+
+    try:
+        saved = set_recognition_language(request.language)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"success": True, "language": saved, "choices": list(ALLOWED_RECOGNITION_LANGUAGES)}
+
+
+@api_router.get("/your_world", status_code=status.HTTP_200_OK)
+async def your_world_picks() -> Dict[str, Any]:
+    """Cycle 5 (PH 5.3): Zora's daily picks — real local data, honest empties."""
+    from backend.app.core.your_world import build_picks
+
+    try:
+        picks = await asyncio.to_thread(build_picks)
+        return {"success": True, "data": picks, "error": None}
+    except Exception as exc:
+        return {"success": False, "data": {"picks": [], "mode": "local", "generated_at": None,
+                                           "note": "Your world is quiet right now."},
+                "error": str(exc)[:200]}
 
 
 @api_router.post("/tools/execute", status_code=status.HTTP_200_OK)

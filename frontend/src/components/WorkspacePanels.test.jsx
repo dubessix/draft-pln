@@ -1,21 +1,43 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { SidebarTabs, CoreLinks, WorkspaceDeck } from './WorkspacePanels';
 vi.mock('./LeftPanel', () => ({ default: ({ backendStatus }) => <div>Telemetry {backendStatus}</div> }));
+vi.mock('../api', () => ({ executeTool: vi.fn() }));
 afterEach(cleanup);
+
+// YourWorldPanel uses the global fetch for /api/your_world.
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+    ok: true,
+    json: () => Promise.resolve({
+      success: true,
+      data: {
+        picks: [
+          { label: 'From earlier today', line: 'You were on the physics exam plan', topic: 'physics exam plan', source: 'memory' },
+          { label: 'On your plate', line: 'Try the new widget UI is still open', topic: 'Try the new widget UI', source: 'tasks' },
+        ],
+        note: null,
+      },
+    }),
+  })));
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
 describe('Approved workspace shell', () => {
- it('keeps telemetry default, supports arrow keys and launches existing panels', () => {
-  const toggleWidget = vi.fn();
-  render(<SidebarTabs backendStatus="OFFLINE" toggleWidget={toggleWidget} />);
+ it('opens on Your World with real picks, arrow keys reach System telemetry', async () => {
+  render(<SidebarTabs backendStatus="OFFLINE" activePersonality="ultron" />);
+  // Default tab is YOUR WORLD (ref layout) with real picks, tappable to talk.
+  expect(screen.getByText('Three things for you today')).toBeTruthy();
+  await waitFor(() => expect(screen.getByText(/physics exam plan/)).toBeTruthy());
+  fireEvent.click(screen.getByText(/Try the new widget UI is still open/));
+  // The glance comes from the real task tool via executeTool (mocked) — honest states only.
+  expect(screen.getByText("Today's glance")).toBeTruthy();
+  // Arrow keys keep the sidebar keyboard-navigable: Your World -> System.
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Your World' }), { key: 'ArrowRight' });
+  expect(screen.getByRole('tab', { name: 'System' }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByText('Telemetry OFFLINE')).toBeTruthy();
-  fireEvent.keyDown(screen.getByRole('tab', { name: 'System' }), { key: 'ArrowRight' });
-  expect(screen.getByRole('tab', { name: 'Project' }).getAttribute('aria-selected')).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: /Local File Explorer/ }));
-  expect(toggleWidget).toHaveBeenCalledWith('file_explorer');
-  fireEvent.click(screen.getByRole('tab', { name: 'Today' }));
-  expect(screen.getByRole('button', { name: /Reminder/ })).toBeTruthy();
  });
  it('offers local drafts and launches existing research', () => {
   const toggleWidget = vi.fn();
@@ -23,6 +45,9 @@ describe('Approved workspace shell', () => {
   expect(screen.getByLabelText('Diagram steps')).toBeTruthy();
   expect(screen.getByText(/does not inspect or generate your project architecture/)).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: 'Sources' }));
+  // V2.1: the Sources workspace now really fetches pages (fetch_page tool).
+  expect(screen.getByLabelText('Page URL')).toBeTruthy();
+  expect(screen.getByText(/no summary, no invented sources/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Open existing research/ }));
   expect(toggleWidget).toHaveBeenCalledWith('deep_research');
  });

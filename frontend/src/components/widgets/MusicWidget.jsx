@@ -24,16 +24,16 @@ export default function MusicWidget() {
   };
 
   return (
-    <div className="space-y-3 font-mono text-[9px]">
+    <div className="flex flex-col gap-2.5">
       <form onSubmit={(e)=>{e.preventDefault(); path && run('play_music',{filepath:path});}} className="flex gap-2">
         <input value={path} onChange={e=>setPath(e.target.value)} placeholder="path to audio file"
-          className="flex-1 bg-white/[0.02] border border-white/10 rounded-sm px-2 py-1 text-[9px] placeholder-white/20 focus:outline-none" />
-        <button type="submit" className="text-[8px] px-2 py-1 border border-emerald-500/20 text-emerald-400 rounded-sm uppercase">Play</button>
+          className="uw-input" style={{ flex: 1, minWidth: 0 }} aria-label="Audio file path" />
+        <button type="submit" className="uw-btn uw-btn-primary">Play</button>
       </form>
 
       <div className="flex gap-1.5 flex-wrap">
         {[['pause_music','Pause'],['resume_music','Resume'],['stop_music','Stop'],['next_track','Next'],['previous_track','Prev']].map(([a,l])=>(
-          <button key={a} onClick={()=>run(a)} className="text-[8px] px-2 py-1 border border-white/10 text-white/70 rounded-sm uppercase hover:text-white">{l}</button>
+          <button key={a} onClick={()=>run(a)} className="uw-btn uw-btn-ghost uw-btn-sm">{l}</button>
         ))}
       </div>
 
@@ -44,8 +44,8 @@ export default function MusicWidget() {
           className="flex-1 accent-emerald-400" />
       </div>
 
-      {track && <p className="text-[#7DD3FC]">▶ {track}</p>}
-      {msg && <p className="text-white/50">{msg}</p>}
+      {track && <p className="uw-status">▶ {track}</p>}
+      {msg && <p className="uw-muted-text">{msg}</p>}
     </div>
   );
 }

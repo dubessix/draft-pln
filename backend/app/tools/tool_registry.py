@@ -220,6 +220,8 @@ class ToolRegistry:
             "optimize_code": ("backend.app.tools.code_optimizer_tool", "CodeOptimizerTool"),
             "semantic_code_graph": ("backend.app.tools.semantic_graph_tool", "SemanticGraphTool"),
             "manage_reminder": ("backend.app.tools.reminder_tool", "ReminderTool"),
+            "manage_note": ("backend.app.tools.notes_tool", "ManageNoteTool"),
+            "fetch_page": ("backend.app.tools.fetch_page_tool", "FetchPageTool"),
             "show_widget": ("backend.app.tools.widget_tool", "ShowWidgetTool"),
             "apps": ("backend.app.tools.pc_tools", "AppsTool"),
             "pc_control": ("backend.app.tools.pc_tools", "PcControlTool"),

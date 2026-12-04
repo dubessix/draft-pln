@@ -25,13 +25,13 @@ export default function SystemWidget() {
   useEffect(() => { load(); }, []);
 
   if (status === 'loading') {
-    return <div className="text-[9px] text-[#8B8B96] uppercase animate-pulse">Reading local sensors...</div>;
+    return <div className="uw-loading" role="status">Reading local sensors…</div>;
   }
   if (!data) {
     return (
       <div className="space-y-2 font-mono text-[9px]">
-        <p className="text-rose-300">Unavailable: {error}</p>
-        <button onClick={load} className="text-[#7DD3FC] uppercase">Retry</button>
+        <p className="uw-error" role="alert">Unavailable: {error}</p>
+        <button type="button" onClick={load} className="uw-btn uw-btn-ghost uw-btn-sm" style={{ marginTop: 6 }}>Retry</button>
       </div>
     );
   }
@@ -41,12 +41,12 @@ export default function SystemWidget() {
     : `${(data.uptime_seconds / 3600).toFixed(1)} hours`;
 
   return (
-    <div className="space-y-3 font-mono text-[10px]">
-      <div className="flex justify-between text-[7px] uppercase tracking-widest text-white/40">
+    <div className="flex flex-col gap-2.5">
+      <div className="uw-section-title">
         <span>Reported local telemetry</span>
-        <button onClick={load} className="text-[#7DD3FC]">Refresh</button>
+        <button type="button" onClick={load} className="uw-btn uw-btn-ghost uw-btn-sm">Refresh</button>
       </div>
-      <div className="space-y-2.5">
+      <div className="uw-tiles" style={{ gridTemplateColumns: '1fr' }}>
         <Metric label="CPU Load" value={data.cpu} />
         <Metric label="RAM Utilization" value={data.ram} detail={`Ultron process: ${data.proc_ram_mb} MB`} />
         <Metric label="Disk Space" value={data.disk} />
@@ -56,7 +56,7 @@ export default function SystemWidget() {
         <Metric label="System uptime" value={uptime} />
       </div>
       {data.unavailable_fields?.length > 0 && (
-        <p className="text-[7px] text-amber-300/70 uppercase">
+        <p className="uw-pill uw-pill-warn" style={{ marginTop: 8 }}>
           Not reported by this device: {data.unavailable_fields.join(', ')}
         </p>
       )}
@@ -66,10 +66,10 @@ export default function SystemWidget() {
 
 function Metric({ label, value, detail }) {
   return (
-    <div>
-      <span className="text-[7px] text-[#8B8B96] uppercase tracking-widest font-bold block">{label}</span>
-      <p className="text-xs font-bold text-[#F5F5F7] mt-1 break-words">{value ?? 'Unavailable'}</p>
-      {detail && <p className="text-[8px] text-[#8B8B96] mt-0.5">{detail}</p>}
+    <div className="uw-tile">
+      <span className="uw-tile-label">{label}</span>
+      <p className="uw-tile-value">{value ?? 'Unavailable'}</p>
+      {detail && <p className="uw-tile-sub">{detail}</p>}
     </div>
   );
 }

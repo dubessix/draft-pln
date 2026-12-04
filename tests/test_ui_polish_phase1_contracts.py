@@ -13,6 +13,7 @@ COMPONENTS = FRONTEND / "components"
 WIDGETS = COMPONENTS / "widgets"
 
 EXPECTED_WIDGET_IDS = {
+    "notes",
     "todo",
     "calendar",
     "reminder",
@@ -57,12 +58,12 @@ EMOJI_OR_DECORATIVE_SYMBOL = re.compile(r"[\U0001F000-\U0001FAFF\u2600-\u27BF]")
 
 
 class TestApprovedWidgetBehaviorLock(unittest.TestCase):
-    def test_all_22_widget_registry_entries_remain_dynamic(self):
+    def test_all_23_widget_registry_entries_remain_dynamic(self):
         manager = (WIDGETS / "WidgetManager.js").read_text(encoding="utf-8")
         ids = set(re.findall(r"^\s{2}([a-z_]+):\s*\{", manager, re.MULTILINE))
         lazy_imports = re.findall(r"lazy\(\(\) => import\('./([^']+Widget)'\)\)", manager)
         self.assertEqual(ids, EXPECTED_WIDGET_IDS)
-        self.assertEqual(len(lazy_imports), 22)
+        self.assertEqual(len(lazy_imports), 23)
         self.assertEqual(len(lazy_imports), len(set(lazy_imports)))
 
     def test_widget_content_remains_centre_floating_overlay_not_left_panel(self):
@@ -71,8 +72,8 @@ class TestApprovedWidgetBehaviorLock(unittest.TestCase):
         container = (WIDGETS / "WidgetContainer.jsx").read_text(encoding="utf-8")
 
         self.assertIn("<SidebarTabs systemMetrics={systemMetrics} backendStatus={backendStatus}", shell)
-        panels = (ROOT / "frontend" / "src" / "components" / "WorkspacePanels.jsx").read_text(encoding="utf-8")
-        self.assertIn("<LeftPanel systemMetrics={systemMetrics} backendStatus={backendStatus} />", panels)
+        world = (ROOT / "frontend" / "src" / "components" / "YourWorldPanel.jsx").read_text(encoding="utf-8")
+        self.assertIn("<LeftPanel systemMetrics={systemMetrics} backendStatus={backendStatus} />", world)
         self.assertNotIn("widgetState", left)
         self.assertNotIn("toggleWidget", left)
         self.assertNotIn("WidgetContainer", left)

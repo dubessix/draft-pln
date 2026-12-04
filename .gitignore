@@ -70,3 +70,6 @@ tests/*_temp_file.txt.bak
 
 # Generated app-style launch wrappers
 app_shortcuts/
+
+# Production runtime data (his live memory DB, pc facts, presence) — NEVER in git
+data/

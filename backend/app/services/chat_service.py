@@ -63,6 +63,15 @@ async def process_chat_message(
         arrival_briefing = None
     if len(content) > 12000:
         raise ValueError("Chat content exceeds the 12,000-character safety limit.")
+    # Cycle 1 PH 1.3: score the turn for real stress signals (prompt + clock only;
+    # zero tokens, works offline). Persistence happens only above threshold, and
+    # the proactive engine surfaces care ONCE. Must never break the chat turn.
+    try:
+        from backend.app.emotion.signal_analyzer import record_turn_stress
+
+        record_turn_stress(content)
+    except Exception as stress_exc:
+        print(f"[STRESS] skipped: {stress_exc}")
     input_source = str(input_source or "text").strip().lower()
     if input_source not in {"text", "voice"}:
         raise ValueError("Chat input_source must be text or voice.")

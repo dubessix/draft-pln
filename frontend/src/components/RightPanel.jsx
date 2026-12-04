@@ -7,10 +7,12 @@ import { getPersonalityTheme } from '../theme/personalityTheme';
 const PILL = 'inline-flex h-7 items-center justify-center rounded-full border text-[9px] uppercase leading-none tracking-widest transition-colors 2xl:text-[10px]';
 
 /**
- * RightPanel — Chat + Log tabs.
- * Chat = conversation (as before). Log = Ultron's real-time operational
- * activity (tool calls, results, errors) streamed from the backend.
+ * RightPanel — VOICE | NOTES tabs (ref layout), LOG kept as a compact tab.
+ * VOICE = conversation (as before). NOTES = the existing real Notes widget
+ * docked into the column. LOG = Ultron's real-time operational activity.
  */
+const NotesWidget = React.lazy(() => import('./widgets/NotesWidget'));
+
 export default function RightPanel({ 
   messages, 
   inputValue, 
@@ -21,7 +23,7 @@ export default function RightPanel({
   backendStatus,
   logs = []
 }) {
-  const [tab, setTab] = useState("chat");
+  const [tab, setTab] = useState("voice");
   const scrollRef = useRef(null);
   const logScrollRef = useRef(null);
   const activeTheme = getPersonalityTheme(activePersonality);
@@ -43,21 +45,29 @@ export default function RightPanel({
       <div className="ultron-right-header flex h-10 shrink-0 items-center justify-between border-b border-white/5 pb-3 2xl:pb-4">
         <div className="flex items-center gap-1.5">
           <button
-            onClick={() => setTab("chat")}
+            onClick={() => setTab("voice")}
             className={`${PILL} w-16 font-bold ${
-              tab === "chat" ? "" : "border-transparent text-white/40 hover:text-white/70"
+              tab === "voice" ? "" : "border-transparent text-white/40 hover:text-white/70"
             }`}
-            style={tab === "chat" ? {
+            style={tab === "voice" ? {
               color: activeTheme.primary,
               backgroundColor: activeTheme.surface,
               borderColor: activeTheme.border,
             } : undefined}
           >
-            Chat
+            Voice
+          </button>
+          <button
+            onClick={() => setTab("notes")}
+            className={`${PILL} w-16 font-bold ${
+              tab === "notes" ? "bg-sky-400/10 text-sky-300 border-sky-400/25" : "border-transparent text-white/40 hover:text-white/70"
+            }`}
+          >
+            Notes
           </button>
           <button
             onClick={() => setTab("log")}
-            className={`${PILL} w-16 font-bold ${
+            className={`${PILL} w-14 font-bold ${
               tab === "log" ? "bg-[#7DD3FC]/10 text-[#7DD3FC] border-[#7DD3FC]/20" : "border-transparent text-white/40 hover:text-white/70"
             }`}
           >
@@ -69,8 +79,8 @@ export default function RightPanel({
         </span>
       </div>
 
-      {/* CHAT TAB */}
-      {tab === "chat" && (
+      {/* VOICE TAB — conversation, listening and speaking states */}
+      {tab === "voice" && (
         <div className="ultron-chat-scroll min-h-0 min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto pr-1 no-visible-scrollbar 2xl:space-y-4">
           {messages.length === 0 ? (
             <div className="ultron-chat-empty flex h-full flex-col items-center justify-center gap-4 p-4 text-center 2xl:gap-5 2xl:p-6">
@@ -116,6 +126,20 @@ export default function RightPanel({
             })
           )}
           <div ref={scrollRef} />
+        </div>
+      )}
+
+      {/* NOTES TAB — the existing real Notes widget, docked */}
+      {tab === "notes" && (
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+          <React.Suspense fallback={
+            <div className="flex items-center gap-2 p-4 font-mono text-[9px] uppercase tracking-widest text-white/40">
+              <div className="h-1.5 w-1.5 animate-ping rounded-full bg-[#7DD3FC]" />
+              Opening notes…
+            </div>
+          }>
+            <NotesWidget personality={activePersonality} />
+          </React.Suspense>
         </div>
       )}
 

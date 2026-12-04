@@ -9,6 +9,7 @@ import { actionOutcome } from './actionOutcome';
 import { pendingReply } from './pendingReply';
 import { isStopCommand, requestStop } from './stopCommand';
 import { connectEvents, planForEvent, planForReturn } from './reminderAlerts';
+import { speakReplyInParts } from './speechQueue';
 import { isPlaybackBlocked, playbackProblem } from './speechPlayback';
 
 /**
@@ -97,6 +98,19 @@ export default function App() {
   const dismissNotification = useCallback((id) => {
     setNotifications(prev => prev.filter(notif => notif.id !== id));
   }, []);
+
+  // Cycle 4 (PH 4.2): the XFCE push-to-talk binding opens ?listen=1. The
+  // browser needs one genuine click before the mic may start, so we prompt
+  // honestly instead of pretending the mic opened itself.
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get("listen")) {
+        addNotification("Push-to-talk",
+          'Press the mic (or say "hey Ultron") to begin — the browser needs one click the first time.',
+          "low");
+      }
+    } catch (_error) { /* no query string available */ }
+  }, [addNotification]);
 
   // Keyboard Shortcuts (Requirement: Optional Fallback Controls)
   useEffect(() => {
@@ -708,15 +722,18 @@ export default function App() {
     const count = plan.items.length;
     const heading = plan.heading
       || (count > 1 ? `${count} reminders` : (plan.items[0].kind === 'alarm' ? 'Alarm' : 'Reminder'));
+    // Cycle 2: the event's personality wins (Zora's care moments speak as Zora);
+    // otherwise the owner's active personality, as before.
+    const voice = plan.personality || personalityRef.current;
     setMessages(prev => [...prev, {
       id: `reminder_${plan.items.map(item => item.key).join('_')}`,
       sender: 'ai',
       text: plan.text,
-      personality: personalityRef.current,
+      personality: voice,
       response_ms: 0,
     }]);
     addNotification(heading, plan.items.map(item => item.title).join(', '), 'high');
-    speakRef.current?.(plan.text, personalityRef.current);
+    speakRef.current?.(plan.text, voice);
   }, [addNotification]);
 
   useEffect(() => {
@@ -795,15 +812,21 @@ export default function App() {
     };
   }, [announceReminders]);
 
-  // Toggle individual widget visibility
+  // Toggle individual widget visibility. Defensive: any widget id from the
+  // registry is welcome even if it has no saved position yet — a missing entry
+  // used to crash the whole tree ("reading 'visible' of undefined") and black
+  // out the entire app.
   const toggleWidget = (widgetId) => {
-    setWidgetState(prev => ({
-      ...prev,
-      [widgetId]: {
-        ...prev[widgetId],
-        visible: !prev[widgetId].visible
-      }
-    }));
+    setWidgetState(prev => {
+      const current = prev[widgetId] || { visible: false, x: 120, y: 150 };
+      return {
+        ...prev,
+        [widgetId]: {
+          ...current,
+          visible: !current.visible
+        }
+      };
+    });
   };
 
   // Submit a command directly (used by wake-word voice input)
@@ -868,7 +891,7 @@ export default function App() {
         }]);
         setAiState("speaking");
         setActivityText("Voice command processed — speaking the response…");
-        void speakResponse(data.content, data.personality || "ultron").then(() => {
+        void speakReplyInParts(data.content, data.personality || "ultron", speakRef.current).then(() => {
           if (data.arrival?.speech) announceReminders(planForEvent(data.arrival, { hidden: false }));
           setAiState("idle");
           if (!data.pending_confirmation?.confirmation_token) {
@@ -927,6 +950,19 @@ export default function App() {
     setVoiceClarification(null);
     void handleVoiceCommand(selected);
   };
+
+  // Cycle 5 (PH 5.3): widgets can ask through the same canonical transport —
+  // her "Your world" picks dispatch ultron:ask; the exact text goes to the brain.
+  const askTransportRef = useRef(handleVoiceCommand);
+  useEffect(() => { askTransportRef.current = handleVoiceCommand; }, [handleVoiceCommand]);
+  useEffect(() => {
+    const onAsk = (event) => {
+      const text = String(event?.detail?.text || '').trim();
+      if (text) askTransportRef.current?.(text);
+    };
+    window.addEventListener('ultron:ask', onAsk);
+    return () => window.removeEventListener('ultron:ask', onAsk);
+  }, []);
 
   const handleVoicePreferenceSave = async (offer) => {
     if (!offer?.alias || !offer?.canonical || voicePreferenceSaving) return;
@@ -1112,7 +1148,7 @@ export default function App() {
         
         setAiState("speaking");
         setActivityText(data.coding ? "Coding response ready — updating coding tools…" : "Response ready — speaking…");
-        let speechSequence = speakResponse(data.content, data.personality || "ultron");
+        let speechSequence = speakReplyInParts(data.content, data.personality || "ultron", speakRef.current);
         handleCodingResponse(data);
         if (data.pending_confirmation?.confirmation_token) {
           setPendingAction({ ...data.pending_confirmation, session_id: data.session_id || sessionIdRef.current });
@@ -1212,7 +1248,7 @@ export default function App() {
       {/* ==============================================================================
           4. FLOATING NOTIFICATION TOAST OVERLAYS (Requirement: Notification Prioritization)
          ============================================================================== */}
-      <div className="absolute top-6 right-6 z-[1000] flex flex-col gap-3 pointer-events-none font-mono">
+      <div className="absolute top-16 right-6 z-[1000] flex flex-col gap-3 pointer-events-none font-mono">
         {notifications.map(notif => (
           <div key={notif.id} className="pointer-events-auto animate-slide-in">
             <NotificationToast 

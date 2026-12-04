@@ -43,21 +43,22 @@ export default function TerminalWidget() {
 
   return (
     <div className="space-y-3 font-mono text-[9px]">
-      <form onSubmit={run} className="flex gap-2">
+      <form onSubmit={run} className="uw-btn-row">
         <input
           value={cmd}
           onChange={(e) => setCmd(e.target.value)}
           placeholder="type a command, e.g. ls"
           disabled={running}
-          className="flex-1 bg-white/[0.02] border border-white/10 rounded-sm px-2 py-1 text-[9px] text-[#F5F5F7] placeholder-white/20 focus:outline-none focus:border-[#7DD3FC]/30"
+          aria-label="Terminal command"
+          className="uw-input"
+          style={{ flex: 1, minWidth: 0 }}
         />
-        <button type="submit" disabled={running || !cmd.trim()}
-          className="text-[8px] px-2 py-1 border border-emerald-500/20 bg-emerald-500/5 text-emerald-400 rounded-sm uppercase disabled:opacity-30">
+        <button type="submit" disabled={running || !cmd.trim()} className="uw-btn uw-btn-primary">
           Run
         </button>
       </form>
-      <div className="bg-black/40 border border-white/5 rounded-sm p-2 h-36 overflow-y-auto space-y-1">
-        {logs.length === 0 && <p className="text-white/25">Run a command to see real output…</p>}
+      <div className="uw-section" style={{ background: 'rgba(0,0,0,0.42)', minHeight: 144, maxHeight: 220, overflowY: 'auto' }}>
+        {logs.length === 0 && <p className="uw-empty" style={{ border: 'none' }}>Run a command to see real output…</p>}
         {logs.map((l, i) => (
           <div key={i} className={`flex items-start gap-1.5 ${l.type === "cmd" ? "text-[#7DD3FC]" : l.type === "error" ? "text-rose-400" : "text-white/70"}`}>
             {l.hint && <Lightbulb size={11} strokeWidth={1.8} aria-hidden="true" className="mt-0.5 shrink-0" />}

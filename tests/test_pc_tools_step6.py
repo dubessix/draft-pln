@@ -40,7 +40,7 @@ class TestRegistered(unittest.TestCase):
         for tool_id in NEW_TOOLS:
             self.assertIn(tool_id, ids)
             self.assertIn(tool_id + "(", menu)
-        self.assertLess(len(menu) // 4, 1100)
+        self.assertLess(len(menu) // 4, 1200)  # V2.1: +manage_note +fetch_page
 
     def test_risky_actions_need_the_owners_ok(self):
         self.assertEqual(AppsTool().permission_for_arguments({"action": "close"}), 2)

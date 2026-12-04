@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 COMPONENTS = ROOT / "frontend" / "src" / "components"
 WIDGETS = COMPONENTS / "widgets"
 EXPECTED_WIDGET_IDS = {
+    "notes",
     "todo", "calendar", "reminder", "code_optimizer", "semantic_code_graph",
     "coding", "music", "world_monitor", "github_search", "git_clone",
     "security_guardian", "daily_briefing", "git", "file_explorer",

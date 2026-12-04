@@ -58,13 +58,13 @@ export default function DeepResearchWidget() {
       <form onSubmit={research} className="flex gap-2">
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Research a topic using live sources..."
           className="flex-1 bg-white/[0.02] border border-white/10 rounded-sm px-2 py-1.5 placeholder-white/20 focus:outline-none" />
-        <button disabled={status === 'loading' || query.trim().length < 2} className="px-2 border border-[#7DD3FC]/20 text-[#7DD3FC] disabled:opacity-30">
+        <button disabled={status === 'loading' || query.trim().length < 2} className="uw-btn uw-btn-primary uw-btn-sm">
           {status === 'loading' ? 'Researching…' : 'Run'}
         </button>
       </form>
 
-      {status === 'idle' && <p className="text-[8px] text-white/30">No findings loaded. Enter a topic to make a live request.</p>}
-      {status === 'unavailable' && <p className="text-[8px] text-rose-300">Unavailable: {message}</p>}
+      {status === 'idle' && <p className="uw-empty">No findings loaded. Enter a topic to make a live request.</p>}
+      {status === 'unavailable' && <p className="uw-error">Unavailable: {message}</p>}
       {findings && (
         <>
           <div className="bg-[#7DD3FC]/5 border border-[#7DD3FC]/10 p-2.5 rounded-sm">

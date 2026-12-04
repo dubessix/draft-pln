@@ -71,3 +71,29 @@ def apply_approved_voice_aliases(transcript: str, aliases: Mapping[str, str] | N
     for alias, canonical in (aliases or {}).items():
         text = re.sub(rf"(?<![\w]){re.escape(alias)}(?![\w])", canonical, text, flags=re.IGNORECASE)
     return text
+
+
+# Cycle 3 (PH 3.1): the listening language is an explicit owner preference.
+# It changes which language the browser's recognizer hears best; both wake-word
+# sets keep working because they match the transcript, not the audio.
+_LANGUAGE_KEY = "voice_recognition_language.v1"
+ALLOWED_RECOGNITION_LANGUAGES = ("en-IN", "en-GB", "en-US", "hi-IN")
+_DEFAULT_LANGUAGE = "en-IN"
+
+
+def get_recognition_language() -> str:
+    """The saved listening language, or the en-IN default. Never raises."""
+    try:
+        raw = PersistentMemory().get(_LANGUAGE_KEY)
+    except Exception:
+        return _DEFAULT_LANGUAGE
+    return raw if raw in ALLOWED_RECOGNITION_LANGUAGES else _DEFAULT_LANGUAGE
+
+
+def set_recognition_language(code: str) -> str:
+    """Persist one allowed language code; anything else is a ValueError."""
+    clean = str(code or "").strip()
+    if clean not in ALLOWED_RECOGNITION_LANGUAGES:
+        raise ValueError("language must be one of: " + ", ".join(ALLOWED_RECOGNITION_LANGUAGES))
+    PersistentMemory().set(_LANGUAGE_KEY, clean)
+    return clean

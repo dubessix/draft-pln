@@ -10,6 +10,9 @@ from backend.app.memory.structured_memory import bounded_text, normalize_categor
 
 MAX_RECALL_CONTEXT_CHARS = 6000
 MAX_RECALL_ITEMS = 10
+# Cycle 1 PH 1.3: emotional memories may colour the reply, never flood it.
+# She references feelings gently and does not keep re-raising them.
+EMOTIONAL_RECALL_LIMIT = 3
 
 _IMPORTANCE_PRIORITY = {"critical": 0, "high": 1, "normal": 2, "low": 3}
 _CATEGORY_PRIORITY = {
@@ -55,7 +58,7 @@ def _summary_document(summary: Optional[dict[str, Any]], source_type: str) -> Op
     }
 
 
-def _vector_documents(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+def _vector_documents(rows: Iterable[dict[str, Any]], store_type: str = "vector") -> list[dict[str, Any]]:
     documents = []
     for row in rows:
         metadata = dict(row.get("metadata") or {})
@@ -73,6 +76,7 @@ def _vector_documents(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
                 "updated_at": str(metadata.get("updated_at") or row.get("created_at") or ""),
                 "content": bounded_text(row.get("content"), 1000),
                 "similarity": float(row.get("similarity") or 0.0),
+                "memory_type": store_type,
             }
         )
     return documents
@@ -109,6 +113,7 @@ def build_recall_context(
     previous_summary: Optional[dict[str, Any]] = None,
     vector_events: Iterable[dict[str, Any]] = (),
     vector_concepts: Iterable[dict[str, Any]] = (),
+    vector_emotional: Iterable[dict[str, Any]] = (),
     max_chars: int = MAX_RECALL_CONTEXT_CHARS,
     max_items: int = MAX_RECALL_ITEMS,
 ) -> dict[str, Any]:
@@ -135,6 +140,7 @@ def build_recall_context(
             documents.append(item)
     documents.extend(_vector_documents(vector_events))
     documents.extend(_vector_documents(vector_concepts))
+    documents.extend(_vector_documents(vector_emotional, store_type="emotional"))
 
     # Corrected memory wins over stale records in the same structured category.
     corrected_categories = {
@@ -147,6 +153,7 @@ def build_recall_context(
     selected: list[dict[str, Any]] = []
     seen_keys: set[str] = set()
     seen_content: set[str] = set()
+    category_counts: dict[str, int] = {}
     for item in ordered:
         content = bounded_text(item.get("content"), 1000)
         if not content:
@@ -160,8 +167,13 @@ def build_recall_context(
         category = str(item.get("category") or "")
         if category in corrected_categories and not item.get("corrected"):
             continue
+        if item.get("memory_type") == "emotional":
+            emotional_count = sum(1 for d in selected if d.get("memory_type") == "emotional")
+            if emotional_count >= EMOTIONAL_RECALL_LIMIT:
+                continue  # bounded: gentle, never flooding
         item["content"] = content
         selected.append(item)
+        category_counts[category] = category_counts.get(category, 0) + 1
         if key:
             seen_keys.add(key)
         seen_content.add(digest)

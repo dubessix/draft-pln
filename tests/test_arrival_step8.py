@@ -96,7 +96,13 @@ class TestBriefingTiming(Rows):
     def test_back_after_three_hours(self):
         arrival.touch(local(hours=-3))
         self.add_fired(f"stretch {self.tag}", local(hours=-1))
-        self.add_task(f"submit form {self.tag}", local(hours=4).replace(tzinfo=None).isoformat(), priority="high")
+        # Midnight-safe: keep the task "due today" without crossing 23:59 when
+        # this test runs late in the day (now+4h used to cross midnight, so the
+        # briefing dropped it from today's tasks and the assert failed).
+        due = local(hours=4)
+        if due.date() != local().date():
+            due = local(minutes=30)
+        self.add_task(f"submit form {self.tag}", due.replace(tzinfo=None).isoformat(), priority="high")
         self.add_event(f"dinner {self.tag}", local(hours=2))
         payload = arrival.briefing()
         self.assertIsNotNone(payload)

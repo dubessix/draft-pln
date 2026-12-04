@@ -18,7 +18,7 @@ from backend.app.core.intent_analyzer import IntentAnalyzer
 from backend.app.core.confidence_engine import ConfidenceEngine
 from backend.app.core.decision_engine import DecisionEngine
 from backend.app.memory.memory_engine import MemoryEngine
-from backend.app.memory.recall_context import build_recall_context
+from backend.app.memory.recall_context import EMOTIONAL_RECALL_LIMIT, build_recall_context
 from backend.app.memory.recall_index import search_recall_index
 from backend.app.memory.session_summary import get_last_session_summary, load_session_summary
 from backend.app.memory.structured_memory import bounded_text, build_structured_turn_memory
@@ -358,16 +358,22 @@ class CognitiveOrchestrator:
                     limit=12,
                 )
 
-            past_events, past_concepts = await asyncio.gather(
+            past_events, past_concepts, past_feelings = await asyncio.gather(
                 self.memory.episodic.recall_related_events(
                     user_prompt, limit=5, project_id=project_id
                 ),
                 self.memory.semantic.recall_related_concepts(
                     user_prompt, limit=5, project_id=project_id
                 ),
+                # Cycle 1 PH 1.3: emotional memories join recall, bounded so she
+                # may reference feelings gently — never flood the prompt.
+                self.memory.emotional.recall_stress_triggers(
+                    user_prompt, limit=EMOTIONAL_RECALL_LIMIT, project_id=project_id
+                ),
             )
             past_events = [item for item in past_events if item.get("similarity", 0.0) >= 0.45]
             past_concepts = [item for item in past_concepts if item.get("similarity", 0.0) >= 0.45]
+            past_feelings = [item for item in past_feelings if item.get("similarity", 0.0) >= 0.45]
             return build_recall_context(
                 project_id=project_id,
                 exact_documents=exact_documents,
@@ -375,6 +381,7 @@ class CognitiveOrchestrator:
                 previous_summary=previous_summary,
                 vector_events=past_events,
                 vector_concepts=past_concepts,
+                vector_emotional=past_feelings,
             )
         except Exception as e:
             print(f"[COGNITIVE_ORCHESTRATOR] Warning: Long-term recall skipped: {e}")
@@ -1584,6 +1591,66 @@ class CognitiveOrchestrator:
 
         # Step 6: CACHE DECOUPLED POLICY CHECK
         cache_skip = self.router.cache_policy.should_bypass_cache("", user_prompt)
+
+        # Step 6b (V2.1): LOCAL COMMAND FAST-PATH — no provider key configured.
+        # Deterministic owner commands run through the REAL ToolRegistry (same
+        # security levels + audit), with an honest "local_command" route. The
+        # cloud AI brain stays untouched for every non-deterministic turn.
+        from backend.app.core import local_command_engine
+
+        if (
+            not coding_turn
+            and not user_confirmed
+            and not confirmation_token
+            and not local_command_engine.any_provider_configured(self.router)
+        ):
+            local_run = await local_command_engine.try_local_command(
+                user_prompt, session_id=session_id, project_id=project_id
+            )
+            if local_run is not None:
+                response_ms = int((time.perf_counter() - start_time) * 1000)
+                now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                active_personality = self.personalities.state.active_personality
+                self._dispatch_log(
+                    "info", f"Local command executed: {local_run.get('tool_id') or 'direct reply'}"
+                )
+                # A reply that asks nothing closes any older waiting action —
+                # same rule as AI replies, so "yes" can never fire a stale card.
+                from backend.app.security.pending_actions import get_pending_action_registry
+
+                get_pending_action_registry().set_awaiting(session_id, None)
+                return {
+                    "id": str(uuid.uuid4()),
+                    "content": local_run["content"],
+                    "intent": intent,
+                    "confidence": confidence,
+                    "speed_track": speed_track,
+                    "cache_skip": cache_skip,
+                    "response_ms": response_ms,
+                    "active_personality": active_personality,
+                    "persisted_personality": active_personality,
+                    "events": list(self.dispatched_events),
+                    "metadata": {
+                        "personality": active_personality,
+                        "created_at": now_iso,
+                        "memory_type": "short_term",
+                        "confidence": confidence,
+                        "recall_sources": [],
+                        "recall_characters": 0,
+                        "local_command": bool(local_run.get("tool_id")),
+                    },
+                    "structured_action": {"action": "none"},
+                    "coding": False,
+                    "tools_used": (
+                        [local_run["tool_id"]] if local_run.get("tool_id") else []
+                    ),
+                    "widget_shown": None,
+                    "pending_confirmation": None,
+                    "provider_route": dict(local_command_engine._LOCAL_ROUTE),
+                    "input_source": input_source,
+                    "memory_provenance": [],
+                }
+
 
         # Step 7: panels open only when the AI shows one or a tool ran (no keyword guess).
         structured_action = {"action": "none"}

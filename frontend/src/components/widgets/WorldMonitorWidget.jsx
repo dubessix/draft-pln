@@ -10,7 +10,7 @@ export default function WorldMonitorWidget() {
   const load = async () => {
     setMsg("loading");
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+      const apiUrl = (typeof window !== "undefined" && window.location.port === "5173") ? "" : (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000");
       const res = await fetch(`${apiUrl}/api/tools/execute`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -30,20 +30,20 @@ export default function WorldMonitorWidget() {
   useEffect(() => { load(); }, []);
 
   return (
-    <div className="space-y-2 font-mono text-[9px]">
-      <div className="flex items-center justify-between">
-        <span className="text-[8px] uppercase tracking-widest text-white/40 font-bold">World Monitor</span>
-        <button onClick={load} className="text-[8px] text-[#7DD3FC] uppercase">refresh</button>
+    <div className="flex flex-col gap-2.5">
+      <div className="uw-section-title">
+        <span>World monitor</span>
+        <button type="button" onClick={load} className="uw-btn uw-btn-ghost uw-btn-sm">refresh</button>
       </div>
       <p className={msg==="offline"?"text-rose-400":"text-white/40"}>{msg}</p>
-      <div className="space-y-1.5 max-h-44 overflow-y-auto">
+      <div className="uw-list" style={{ maxHeight: 176, overflowY: "auto" }}>
         {quakes.map((q, i) => (
-          <div key={i} className="p-2 border border-white/5 bg-white/[0.01] rounded-sm">
+          <div key={i} className="uw-item">
             <div className="flex justify-between">
-              <span className="text-rose-400 font-bold">M{q.mag ?? q.magnitude ?? "?"}</span>
-              <span className="text-white/50">{q.place || q.location || ""}</span>
+              <span className="uw-pill uw-pill-err">M{q.mag ?? q.magnitude ?? "?"}</span>
+              <span className="uw-item-sub">{q.place || q.location || ""}</span>
             </div>
-            <p className="text-white/30 text-[8px]">{q.time || q.ts || ""}</p>
+            <p className="uw-meta">{q.time || q.ts || ""}</p>
           </div>
         ))}
       </div>

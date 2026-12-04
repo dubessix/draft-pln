@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Sparkles,
   SquareTerminal,
+  StickyNote,
   Telescope,
 } from 'lucide-react';
 
@@ -47,6 +48,7 @@ const MusicWidget = lazy(() => import('./MusicWidget'));
 const WorldMonitorWidget = lazy(() => import('./WorldMonitorWidget'));
 const GithubSearchWidget = lazy(() => import('./GithubSearchWidget'));
 const GitCloneWidget = lazy(() => import('./GitCloneWidget'));
+const NotesWidget = lazy(() => import('./NotesWidget'));
 
 /**
  * Standardized Frontend Widget Registry Map (OCP Compliant)
@@ -80,6 +82,15 @@ export const WIDGET_REGISTRY = {
     defaultWidth: 320,
     defaultHeight: 300,
     Component: ReminderWidget
+  },
+  notes: {
+    id: "notes",
+    icon: StickyNote,
+    title: "Local Notes",
+    category: "productivity",
+    defaultWidth: 320,
+    defaultHeight: 360,
+    Component: NotesWidget
   },
   code_optimizer: {
     id: "code_optimizer",

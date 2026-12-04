@@ -64,8 +64,10 @@ const RECOG_LANG = import.meta.env.VITE_VOICE_LANG || 'en-IN';
 const NETWORK_ERROR_FATAL_COUNT = 3;
 // Tuned for natural speech: long commands need enough room for a human pause
 // without being sent mid-sentence. New words always reset these windows.
+// Cycle 3 (PH 3.1): short commands cut ~0.6s sooner — "stop" and "open code"
+// land fast; long sentences keep the full human-pause room they always had.
 const SILENCE_BASE_MS = 1800;
-const SILENCE_SHORT_COMMAND_MS = 2000;
+const SILENCE_SHORT_COMMAND_MS = 1400;
 const SILENCE_LONG_COMMAND_MS = 2400;
 const LONG_COMMAND_WORDS = 7;
 const INTERIM_SETTLE_GRACE_MS = 600;
@@ -149,7 +151,8 @@ function mergeTranscript(leftValue, rightValue) {
   return `${left} ${right}`;
 }
 
-function silenceDelay(command) {
+// Exported for the capture-timing tests (Cycle 3 PH 3.1).
+export function silenceDelay(command) {
   const words = cleanText(command).split(' ').filter(Boolean).length;
   if (words >= LONG_COMMAND_WORDS) return SILENCE_LONG_COMMAND_MS;
   if (words < 3) return SILENCE_SHORT_COMMAND_MS;
@@ -166,6 +169,9 @@ export default function useVoice({
   // ONLY on a stop word ("stop", "ruko"...), which calls onStop once.
   listenForStop = false,
   onStop,
+  // Cycle 3 (PH 3.1): the listening language follows the owner's saved voice
+  // preference (empty string = the build default RECOG_LANG).
+  recognitionLang = '',
 }) {
   const [isListening, setIsListening] = useState(false);
   const [wakeDetected, setWakeDetected] = useState(false);
@@ -184,6 +190,7 @@ export default function useVoice({
   const onCommandRef = useRef(onCommand);
   const activePersonalityRef = useRef(activePersonality);
   const alwaysListenRef = useRef(alwaysListen);
+  const recognitionLangRef = useRef(recognitionLang);
   const listenForStopRef = useRef(listenForStop);
   const onStopRef = useRef(onStop);
   const stopSentRef = useRef(false);
@@ -221,6 +228,14 @@ export default function useVoice({
   alwaysListenRef.current = alwaysListen;
   listenForStopRef.current = listenForStop;
   onStopRef.current = onStop;
+  // Cycle 3 (PH 3.1): a saved-language change applies to the live recognizer
+  // immediately — no restart, no dropped word.
+  if (recognitionLangRef.current !== recognitionLang) {
+    recognitionLangRef.current = recognitionLang;
+    if (recRef.current) {
+      try { recRef.current.lang = recognitionLang || RECOG_LANG; } catch (_error) {}
+    }
+  }
   // The recognizer must be fully off (not even listening for "stop"). Reads refs
   // only, so one stable function serves every callback.
   const micOff = useCallback(() => pausedRef.current && !listenForStopRef.current, []);
@@ -487,7 +502,7 @@ export default function useVoice({
     recognizer.continuous = true;
     recognizer.interimResults = true;
     recognizer.maxAlternatives = 3;
-    recognizer.lang = RECOG_LANG;
+    recognizer.lang = recognitionLangRef.current || RECOG_LANG;
 
     recognizer.onsoundstart = () => { if (recRef.current === recognizer) markSound(); };
     recognizer.onspeechstart = recognizer.onsoundstart;

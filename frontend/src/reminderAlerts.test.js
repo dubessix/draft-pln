@@ -58,6 +58,38 @@ describe('reminder alerts', () => {
     expect(planForEvent({ type: 'emergency_alert' }, { hidden: false }).action).toBe('ignore');
   });
 
+  // Cycle 2: care moments carry their voice — the speaker honours the tag.
+  it('zora-tagged care moment keeps her voice', () => {
+    const plan = planForEvent({
+      type: 'heads_up', kind: 'stress_care', title: 'Thinking of you',
+      speech: 'Sir, rough day, I could tell.', personality: 'zora', minutes: 1,
+    }, { hidden: false });
+    expect(plan.action).toBe('speak');
+    expect(plan.personality).toBe('zora');
+  });
+
+  it('ultron-tagged heads-up keeps the butler voice', () => {
+    const plan = planForEvent({
+      type: 'heads_up', kind: 'deadline', title: 'Assignment',
+      speech: 'Sir, heads up: Assignment is due in 45 minutes.', personality: 'ultron', minutes: 45,
+    }, { hidden: false });
+    expect(plan.personality).toBe('ultron');
+  });
+
+  it('zora delivers the briefing when her care follow-up rides in it', () => {
+    const plan = planForEvent({
+      type: 'arrival_briefing', speech: 'Welcome back. How did the exam go?',
+      personality: 'zora',
+    }, { hidden: false });
+    expect(plan.action).toBe('speak');
+    expect(plan.personality).toBe('zora');
+  });
+
+  it('untagged events leave the voice to the active personality', () => {
+    const plan = planForEvent(live('drink water'), { hidden: false });
+    expect(plan.personality).toBeUndefined();
+  });
+
   it('reconnects with backoff and stops cleanly', () => {
     const sockets = [];
     class FakeSocket { constructor(url) { this.url = url; sockets.push(this); } close() {} }
@@ -79,5 +111,23 @@ describe('reminder alerts', () => {
     stop();
     timers[1].fn();
     expect(sockets).toHaveLength(2); // no reconnect after stop
+  });
+});
+
+// Cycle 3 (PH 3.1): capture timing scales with the command length.
+import { silenceDelay } from './hooks/useVoice';
+
+describe('adaptive capture timing', () => {
+  it('short commands cut fast', () => {
+    expect(silenceDelay('stop')).toBe(1400);
+    expect(silenceDelay('open code')).toBe(1400);
+  });
+
+  it('medium commands keep the natural base window', () => {
+    expect(silenceDelay('show my notes from today please')).toBe(1800);
+  });
+
+  it('long sentences keep full human-pause room', () => {
+    expect(silenceDelay('please remember that my exam is on friday and I need a plan')).toBe(2400);
   });
 });

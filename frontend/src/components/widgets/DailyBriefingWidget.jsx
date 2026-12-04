@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { executeTool } from '../../api';
+import { api, executeTool } from '../../api';
 
 /** Builds a briefing from local records and explicitly sourced live data. */
 export default function DailyBriefingWidget() {
   const [status, setStatus] = useState('loading');
   const [briefing, setBriefing] = useState(null);
   const [error, setError] = useState('');
+  // Cycle 5 (PH 5.3): her daily picks — tap one, talk about it.
+  const [picks, setPicks] = useState(null);
 
   const fetchBriefing = async () => {
     setStatus('loading');
@@ -27,22 +29,37 @@ export default function DailyBriefingWidget() {
     }
   };
 
-  useEffect(() => { fetchBriefing(); }, []);
+  const fetchPicks = async () => {
+    try {
+      const result = await api('/api/your_world');
+      setPicks(result?.data || { picks: [], note: 'Your world is quiet right now.' });
+    } catch (_err) {
+      setPicks({ picks: [], note: 'Your world is quiet right now.' });
+    }
+  };
+
+  useEffect(() => { fetchBriefing(); fetchPicks(); }, []);
+
+  const askAbout = (topic) => {
+    window.dispatchEvent(new CustomEvent('ultron:ask', {
+      detail: { text: `Tell me about ${topic}` },
+    }));
+  };
 
   return (
-    <div className="flex flex-col h-full w-full font-mono text-[10px] text-white/90 p-4 space-y-4 overflow-y-auto custom-scrollbar">
-      <div className="flex justify-between items-center border-b border-white/5 pb-2">
-        <span className="text-[11px] font-bold tracking-widest text-[#7DD3FC] uppercase">Daily Jarvis Briefing</span>
-        <button onClick={fetchBriefing} disabled={status === 'loading'}
-          className="bg-[#7DD3FC]/10 border border-[#7DD3FC]/30 text-[#7DD3FC] text-[8px] px-2 py-0.5 rounded-sm uppercase tracking-wider disabled:opacity-30">
-          {status === 'loading' ? 'Compiling...' : 'Refresh'}
-        </button>
+    <div className="flex flex-col gap-2.5">
+      <div className="uw-section-title">
+        <span>Daily briefing</span>
+        <span className={`uw-pill ${status === 'ready' ? 'uw-pill-ok' : status === 'unavailable' ? 'uw-pill-err' : ''}`}>
+          {status === 'loading' ? 'compiling' : status === 'unavailable' ? 'unavailable' : 'ready'}
+        </span>
+        <button type="button" onClick={fetchBriefing} disabled={status === 'loading'} className="uw-btn uw-btn-ghost uw-btn-sm">Refresh</button>
       </div>
 
       {status === 'loading' && <p className="text-white/30 uppercase">Collecting local and live sources...</p>}
       {status === 'unavailable' && (
         <div className="space-y-2">
-          <p className="text-rose-300">Unavailable: {error}</p>
+          <p className="uw-error" role="alert">Unavailable: {error}</p>
           <p className="text-white/30">No briefing values were substituted.</p>
         </div>
       )}
@@ -68,6 +85,32 @@ export default function DailyBriefingWidget() {
           <p className="text-[7px] text-white/30 uppercase">
             News status: {briefing.news?.available ? `${briefing.news.items.length} sourced result(s)` : 'unavailable'}
           </p>
+        </div>
+      )}
+
+      {/* Cycle 5: her daily picks — three honest tappables from real local data */}
+      {picks && (
+        <div className="space-y-1.5">
+          <div className="uw-section-title">
+            <span>Your world · Zora</span>
+            <span className="uw-pill uw-pill-ok">{picks.picks?.length || 0} picks</span>
+          </div>
+          {picks.picks?.length > 0 ? (
+            picks.picks.map((pick) => (
+              <button
+                key={`${pick.source}-${pick.topic}`}
+                type="button"
+                onClick={() => askAbout(pick.topic)}
+                className="w-full text-left bg-white/5 border border-white/5 p-2 rounded-sm hover:bg-white/10 transition-colors"
+                title="Tap and talk about it"
+              >
+                <span className="text-[7px] uppercase tracking-widest text-white/40 block">{pick.label}</span>
+                <span className="text-[10px] text-white/85">{pick.line}</span>
+              </button>
+            ))
+          ) : (
+            <p className="text-white/30 text-[9px]">{picks.note || 'Nothing to pick from yet.'}</p>
+          )}
         </div>
       )}
     </div>

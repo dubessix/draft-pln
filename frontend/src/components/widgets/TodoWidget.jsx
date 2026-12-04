@@ -1,69 +1,57 @@
-import React, { useState, useEffect } from 'react';
-import { Check, X } from 'lucide-react';
-import { apiBase, executeToolWithConfirmation } from '../../api';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ListTodo, Plus, Trash2 } from 'lucide-react';
+import { executeTool, executeToolWithConfirmation } from '../../api';
+
+const PRIORITIES = [
+  { value: 'high', label: 'High', pill: 'uw-pill uw-pill-err' },
+  { value: 'medium', label: 'Medium', pill: 'uw-pill uw-pill-info' },
+  { value: 'low', label: 'Low', pill: 'uw-pill' },
+];
 
 /**
- * TodoWidget Content Component
- * Renders developer tasks from SQLite with user-defined project/module scopes.
+ * TodoWidget — daily task manager backed by the manage_task tool (SQLite).
+ * Fully workable: choose a project/module scope, add tasks, tick them done,
+ * delete with the exact-confirmation flow. Honest empty/error states only.
  */
 export default function TodoWidget() {
   const [todos, setTodos] = useState([]);
-  const [newTodoText, setNewTodoText] = useState("");
-  const [project, setProject] = useState("General");
-  const [module, setModule] = useState("Root");
-  const [priority, setPriority] = useState("medium");
+  const [newTodoText, setNewTodoText] = useState('');
+  const [project, setProject] = useState('General');
+  const [module, setModule] = useState('Root');
+  const [priority, setPriority] = useState('medium');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
 
-  const fetchTodos = async () => {
-    setError("");
+  const fetchTodos = useCallback(async () => {
+    setError('');
     try {
-      const response = await fetch(`${apiBase}/api/tools/execute`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tool_id: 'manage_task',
-          arguments: { action: 'list', project_name: project }
-        })
-      });
-      const data = await response.json();
+      const data = await executeTool('manage_task', { action: 'list', project_name: project }, { sessionId: 'todo_widget' });
       if (!data.success) throw new Error(data.error || 'Task list unavailable.');
       setTodos(data.data.tasks || []);
     } catch (err) {
       setTodos([]);
       setError(err.message || 'Task list unavailable.');
     }
-  };
-
-  useEffect(() => {
-    fetchTodos();
   }, [project]);
 
-  const handleAddTodo = async (e) => {
-    e.preventDefault();
-    if (!newTodoText.trim() || loading) return;
+  useEffect(() => { fetchTodos(); }, [fetchTodos]);
 
+  const handleAddTodo = async (event) => {
+    event.preventDefault();
+    if (!newTodoText.trim() || loading) return;
     setLoading(true);
     try {
-      const response = await fetch(`${apiBase}/api/tools/execute`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tool_id: 'manage_task',
-          arguments: {
-            action: 'create',
-            project_name: project,
-            module_name: module,
-            title: newTodoText.trim(),
-            priority: priority,
-            status: 'todo'
-          }
-        })
-      });
-      const data = await response.json();
+      const data = await executeTool('manage_task', {
+        action: 'create',
+        project_name: project,
+        module_name: module,
+        title: newTodoText.trim(),
+        priority,
+        status: 'todo',
+      }, { sessionId: 'todo_widget' });
       if (!data.success) throw new Error(data.error || 'Task creation failed.');
-      setNewTodoText("");
-      setError("");
+      setNewTodoText('');
+      setError('');
       fetchTodos();
     } catch (err) {
       setError(err.message || 'Task creation failed.');
@@ -75,21 +63,9 @@ export default function TodoWidget() {
   const toggleTodo = async (id, currentStatus) => {
     const nextStatus = currentStatus === 'done' ? 'todo' : 'done';
     try {
-      const response = await fetch(`${apiBase}/api/tools/execute`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tool_id: 'manage_task',
-          arguments: {
-            action: 'update_status',
-            task_id: id,
-            status: nextStatus
-          }
-        })
-      });
-      const data = await response.json();
+      const data = await executeTool('manage_task', { action: 'update_status', task_id: id, status: nextStatus }, { sessionId: 'todo_widget' });
       if (!data.success) throw new Error(data.error || 'Task update failed.');
-      setError("");
+      setError('');
       fetchTodos();
     } catch (err) {
       setError(err.message || 'Task update failed.');
@@ -100,114 +76,100 @@ export default function TodoWidget() {
     try {
       const data = await executeToolWithConfirmation('manage_task', { action: 'delete', task_id: id }, 'todo_widget');
       if (!data.success) throw new Error(data.error || 'Task deletion failed.');
-      setError("");
+      setError('');
       fetchTodos();
     } catch (err) {
       setError(err.message || 'Task deletion failed.');
     }
   };
 
+  const open = todos.filter((todo) => todo.status !== 'done');
+  const done = todos.length - open.length;
+
   return (
-    <div className="space-y-3 font-mono text-[10px] text-white/90 p-1 overflow-y-auto max-h-[220px] custom-scrollbar">
-      
-      {/* User-defined scope; no sample projects/modules are preloaded. */}
-      <div className="grid grid-cols-2 gap-1 bg-white/5 p-1 rounded-sm text-[8px] uppercase">
-        <label className="text-white/40 text-[6px]">
-          Project scope
-          <input value={project} onChange={e => setProject(e.target.value)}
-            className="mt-1 w-full bg-transparent border border-white/10 text-[#7DD3FC] px-1 py-0.5 focus:outline-none text-[8px]" />
-        </label>
-        <label className="text-white/40 text-[6px]">
-          Module
-          <input value={module} onChange={e => setModule(e.target.value)}
-            className="mt-1 w-full bg-transparent border border-white/10 text-[#7DD3FC] px-1 py-0.5 focus:outline-none text-[8px]" />
-        </label>
+    <div className="flex flex-col gap-2.5">
+      <div className="uw-section" style={{ padding: '8px 10px' }}>
+        <div className="uw-section-title">
+          <span className="flex items-center gap-1.5"><ListTodo size={12} aria-hidden="true" /> Task backlog</span>
+          <span className="uw-muted">{open.length} open{done ? ` · ${done} done` : ''}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="uw-label" htmlFor="todo-project">Project scope</label>
+            <input id="todo-project" className="uw-input" value={project} onChange={(e) => setProject(e.target.value)} maxLength={80} />
+          </div>
+          <div>
+            <label className="uw-label" htmlFor="todo-module">Module</label>
+            <input id="todo-module" className="uw-input" value={module} onChange={(e) => setModule(e.target.value)} maxLength={80} />
+          </div>
+        </div>
       </div>
 
-      {/* Add Todo input bar */}
-      <form onSubmit={handleAddTodo} className="flex gap-2">
-        <input 
+      <form onSubmit={handleAddTodo} className="uw-btn-row" style={{ alignItems: 'stretch' }}>
+        <input
           type="text"
           value={newTodoText}
           onChange={(e) => setNewTodoText(e.target.value)}
-          placeholder="New priority backlog task..."
-          className="flex-1 bg-white/[0.02] border border-white/10 rounded-sm px-2 py-1 text-[9px] text-[#F5F5F7] focus:outline-none focus:border-sky-400/30 placeholder-white/20"
+          placeholder="What needs doing?"
+          aria-label="New task"
+          className="uw-input"
+          style={{ flex: 1, minWidth: 0 }}
+          maxLength={200}
         />
-        <select
-          value={priority}
-          onChange={e => setPriority(e.target.value)}
-          className="bg-white/5 border border-white/10 rounded-sm text-[8px]"
-        >
-          <option value="high" className="bg-[#1E1E24]">High</option>
-          <option value="medium" className="bg-[#1E1E24]">Med</option>
-          <option value="low" className="bg-[#1E1E24]">Low</option>
+        <select value={priority} onChange={(e) => setPriority(e.target.value)} aria-label="Priority" className="uw-select" style={{ width: 'auto' }}>
+          {PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
-        <button 
-          type="submit"
-          disabled={loading}
-          className="px-3 py-1 border border-white/10 rounded-sm text-[8px] uppercase hover:bg-white/5"
-        >
-          Add
+        <button type="submit" disabled={loading || !newTodoText.trim()} className="uw-btn uw-btn-primary">
+          <Plus size={12} aria-hidden="true" /> Add
         </button>
       </form>
 
-      {error && <p className="text-[8px] text-rose-300">Unavailable: {error}</p>}
+      {error && <p className="uw-error" role="alert">Unavailable: {error}</p>}
+      {loading && <p className="uw-loading">Working…</p>}
 
-      {/* Structured prioritized list */}
-      <div className="space-y-1.5 flex-1 max-h-[120px] overflow-y-auto custom-scrollbar">
+      <div className="uw-list">
         {!error && todos.length === 0 ? (
-          <div className="text-center py-4 text-white/25 text-[8px] border border-dashed border-white/5 uppercase">
-            No active sprint backlog tasks
-          </div>
+          <p className="uw-empty">No tasks in this project yet. Add the first one above.</p>
         ) : (
-          todos.map(todo => (
-            <div 
-              key={todo.id}
-              className="flex items-center justify-between hover:bg-white/[0.01] p-1 rounded-sm border border-white/5 transition-all"
-            >
-              <div 
-                onClick={() => toggleTodo(todo.id, todo.status)}
-                className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0"
-              >
-                {/* Custom Checkbox */}
-                <div className={`w-3 h-3 rounded-sm border flex items-center justify-center mt-0.5 ${
-                  todo.status === 'done' ? "border-emerald-500 bg-emerald-500/10 text-emerald-400" : "border-white/10"
-                }`}>
-                  {todo.status === 'done' && <Check size={9} strokeWidth={2} aria-hidden="true" />}
-                </div>
-                
-                {/* Title & Priority Badge */}
-                <div className="flex-1 min-w-0">
-                  <p className={`truncate text-[9px] uppercase ${todo.status === 'done' ? "line-through text-[#8B8B96]" : "text-white"}`}>
-                    {todo.title}
-                  </p>
-                  <div className="flex gap-1.5 mt-0.5 items-center">
-                    <span className={`text-[5px] uppercase tracking-widest font-bold px-1 py-0.2 rounded-sm ${
-                      todo.priority === "high" ? "bg-rose-500/10 text-rose-400 border border-rose-500/20" :
-                      todo.priority === "medium" ? "bg-[#7DD3FC]/10 text-[#7DD3FC] border border-[#7DD3FC]/20" :
-                      "bg-white/5 text-[#8B8B96]"
-                    }`}>
-                      {todo.priority}
-                    </span>
-                    <span className="text-[5px] text-white/30 uppercase">{todo.module_name}</span>
+          todos.map((todo) => {
+            const pill = PRIORITIES.find((item) => item.value === (todo.priority || 'medium')) || PRIORITIES[2];
+            const isDone = todo.status === 'done';
+            return (
+              <div key={todo.id} className="uw-item">
+                <div className="uw-check uw-item-main">
+                  <input
+                    type="checkbox"
+                    checked={isDone}
+                    onChange={() => toggleTodo(todo.id, todo.status)}
+                    aria-label={`Mark ${todo.title} ${isDone ? 'not done' : 'done'}`}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <p className="uw-item-title" style={isDone ? { textDecoration: 'line-through', color: 'rgba(255,255,255,0.4)' } : undefined}>
+                      {todo.title}
+                    </p>
+                    <div className="uw-btn-row" style={{ gap: 4, marginTop: 3 }}>
+                      <span className={pill}>{todo.priority || 'medium'}</span>
+                      {todo.due_date && <span className="uw-pill uw-pill-warn">due {String(todo.due_date).slice(0, 10)}</span>}
+                      <span className="uw-meta" style={{ alignSelf: 'center' }}>{todo.module_name}</span>
+                    </div>
                   </div>
                 </div>
+                <div className="uw-item-actions">
+                  <button
+                    type="button"
+                    onClick={() => deleteTask(todo.id)}
+                    className="uw-btn uw-btn-danger uw-btn-sm"
+                    aria-label={`Delete task ${todo.title}`}
+                    title="Delete task (asks for confirmation)"
+                  >
+                    <Trash2 size={11} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-
-              {/* Action buttons */}
-              <button 
-                onClick={() => deleteTask(todo.id)}
-                className="text-rose-400 hover:text-rose-500 bg-rose-500/5 hover:bg-rose-500/10 px-1 py-0.5 border border-rose-500/10 rounded-sm text-[7px]"
-                aria-label="Delete task"
-                title="Delete task"
-              >
-                <X size={11} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
-
     </div>
   );
 }

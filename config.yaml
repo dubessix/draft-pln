@@ -81,6 +81,10 @@ voice:
     rate: "-2%"
     pitch: "+1Hz"
 
+# Zora (FRIDAY side) — care features are opt-in; she never nags by default.
+zora:
+  evening_debrief: false
+
 security:
   confirm_level_2: true
   confirm_level_3: true

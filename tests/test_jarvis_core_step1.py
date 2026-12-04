@@ -58,7 +58,9 @@ class TestToolMenuCoversEverything(unittest.TestCase):
 
     def test_menu_is_small(self):
         menu = build_tool_menu(ToolRegistry().get_registered_ids())
-        self.assertLess(len(menu) // 4, 1100, "menu must stay ~1K tokens")
+        # V2.1: +2 lines (manage_note, fetch_page) -> budget raised from 1100
+        # to 1200 (~1.2K tokens); still fits the free-tier per-minute budget.
+        self.assertLess(len(menu) // 4, 1200, "menu must stay ~1K tokens")
 
 
 class TestStaticPrefix(unittest.TestCase):

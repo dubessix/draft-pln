@@ -91,10 +91,14 @@ class TestJarvisFinalExam(unittest.IsolatedAsyncioTestCase):
                 try:
                     # This exam checks brain wiring; path policy has its own tests. Allow the
                     # paths so a blocked path cannot hide behind a scripted "Done" reply.
+                    # V2.1: simulate a configured provider so the offline local command
+                    # engine does not handle these turns before the brain (it has its own tests).
                     with patch.object(ToolRegistry, "execute_tool",
                                       new=AsyncMock(side_effect=_stub_success)), \
                          patch("backend.app.security.path_guard.check_path",
-                               lambda p: {"safe": True, "reason": None, "path": p}):
+                               lambda p: {"safe": True, "reason": None, "path": p}), \
+                         patch("backend.app.brain.api_key_manager.APIKeyManager.has_real_key",
+                               return_value=True):
                         response = await orchestrator.process_request(
                             command, session_id=f"exam-{index}")
                 finally:
@@ -113,11 +117,14 @@ class TestJarvisFinalExam(unittest.IsolatedAsyncioTestCase):
         orchestrator = CognitiveOrchestrator()
         brain = ScriptedBrain("system_metrics", {})
         orchestrator.router.get_completions_with_tools = brain
-        try:
-            response = await orchestrator.process_request(
-                "Show me my CPU and RAM usage", session_id="exam-real")
-        finally:
-            await orchestrator.close()
+        # V2.1: simulate a configured provider — this test exercises the brain loop.
+        with patch("backend.app.brain.api_key_manager.APIKeyManager.has_real_key",
+                   return_value=True):
+            try:
+                response = await orchestrator.process_request(
+                    "Show me my CPU and RAM usage", session_id="exam-real")
+            finally:
+                await orchestrator.close()
         tool_msg = [m for m in brain.calls[-1]["conversation"] if m.get("role") == "tool"][0]
         self.assertEqual(tool_msg["name"], "system_metrics")
         payload = json.loads(tool_msg["content"]) if tool_msg["content"].startswith("{") else {}

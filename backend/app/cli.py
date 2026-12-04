@@ -135,7 +135,7 @@ def doctor():
     warning_count = 0
 
     # 1. Host Hardware Analysis
-    click.echo("\n[1/6] Checking Hardware Environment Constraints...")
+    click.echo("\n[1/7] Checking Hardware Environment Constraints...")
     total_ram_gb = psutil.virtual_memory().total / (1024 ** 3)
     click.echo(f"  - Detected OS: {platform.system()} ({platform.release()})")
     click.echo(f"  - Detected CPU Cores: {psutil.cpu_count(logical=True)} logical cores")
@@ -148,7 +148,7 @@ def doctor():
 
     # 2. Binary checks. A verified prebuilt frontend removes Node/npm from the
     # normal beginner install; Node is needed only after frontend source changes.
-    click.echo("\n[2/6] Checking Required Applications...")
+    click.echo("\n[2/7] Checking Required Applications...")
     git_path = shutil.which("git")
     if git_path:
         click.echo(f"  ✓ git     : Found at {git_path}")
@@ -199,7 +199,7 @@ def doctor():
         all_green = False
 
     # 3. Local Port Availability
-    click.echo("\n[3/6] Verifying Port Configurations...")
+    click.echo("\n[3/7] Verifying Port Configurations...")
     config = load_yaml_config()
     backend_port = config.get("server", {}).get("backend_port", 8000)
     frontend_port = config.get("server", {}).get("frontend_port", 5173)
@@ -215,7 +215,7 @@ def doctor():
             all_green = False
 
     # 4. Storage & SQLite Access Verification
-    click.echo("\n[4/6] Checking Storage & Databases Access...")
+    click.echo("\n[4/7] Checking Storage & Databases Access...")
     db_dir = BASE_DIR / "data" / "memory"
     if db_dir.exists():
         try:
@@ -231,7 +231,7 @@ def doctor():
         all_green = False
 
     # 5. Config Profiles Audit
-    click.echo("\n[5/6] Auditing Configuration Profiles...")
+    click.echo("\n[5/7] Auditing Configuration Profiles...")
     config_valid = bool(config) and isinstance(config.get("server"), dict) and isinstance(config.get("ai"), dict)
     if CONFIG_PATH.is_file() and config_valid:
         click.echo(f"  ✓ config.yaml: Parsed required sections from {CONFIG_PATH}.")
@@ -244,7 +244,7 @@ def doctor():
 
     # 6. V2 Step E5: daily health in plain words (keys, models, Chrome helper,
     # disk, database, backups, autostart). Warnings only: never blocks a start.
-    click.echo("\n[6/6] Ultron's daily health (plain words)...")
+    click.echo("\n[6/7] Ultron's daily health (plain words)...")
     from backend.app import health_checks
     from backend.app.database.backup import get_approved_backup_root
     from backend.app.database.db import DB_PATH
@@ -260,6 +260,16 @@ def doctor():
         if level != "ok":
             warning_count += 1
 
+    # 7. Cycle 4 (PH 4.1): the real audio pipeline, in plain words. Everything
+    # here is honest: a missing tool is reported, never guessed.
+    click.echo("\n[7/7] Audio pipeline & capture (the real machine)...")
+    for level, line in _audio_report():
+        if level == "ok":
+            click.echo(f"  ✓ {line}")
+        else:
+            click.echo(click.style(f"  ⚠️ {line}", fg="yellow"))
+            warning_count += 1
+
     if all_green and warning_count:
         click.echo(click.style(
             f"\n⚠ CORE CHECKS PASSED WITH {warning_count} WARNING(S). "
@@ -272,6 +282,130 @@ def doctor():
     else:
         click.echo(click.style("\n✗ DIAGNOSTICS FAILED: Please resolve outstanding issues listed above.", fg="red", bold=True))
         sys.exit(1)
+
+
+
+# ---------------------------------------------------------------------------
+# Cycle 4 (PH 4.1 / 4.2 / 4.4): audio pipeline, push-to-talk, acceptance.
+# Probe helpers are small and honest: a missing tool is a reported fact.
+# ---------------------------------------------------------------------------
+PUSHTOTALK_PROPERTY = "/commands/custom/<Primary><Super>space"
+
+
+def _run_quiet(args, timeout: float = 5.0):
+    """One subprocess probe -> (ok, output). A missing binary is a fact, not a crash."""
+    exe = shutil.which(args[0])
+    if not exe:
+        return False, f"{args[0]} not installed"
+    try:
+        done = subprocess.run([exe, *args[1:]], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+    return done.returncode == 0, (done.stdout or done.stderr or "").strip()
+
+
+def _pushtotalk_url() -> str:
+    config = load_yaml_config()
+    port = config.get("server", {}).get("frontend_port", 5173)
+    return f"http://127.0.0.1:{port}/?listen=1"
+
+
+def _audio_report():
+    """(level, line) pairs about the real audio pipeline, in plain words."""
+    report = []
+    mic_ok, mic_out = _run_quiet(["arecord", "-l"])
+    if mic_ok and "capture device" in mic_out.lower():
+        report.append(("ok", f"Microphone: visible to ALSA ({mic_out.lower().count('capture device')} capture device(s))."))
+    else:
+        src_ok, src_out = _run_quiet(["pactl", "list", "sources", "short"])
+        if src_ok and src_out.strip():
+            report.append(("ok", "Microphone: visible to the audio server (pactl)."))
+        else:
+            report.append(("warn", "Microphone: no capture device found via arecord or pactl. "
+                                   "Check that the mic is plugged in and not muted."))
+    info_ok, info = _run_quiet(["pactl", "info"])
+    if info_ok:
+        sink = ""
+        for line in info.splitlines():
+            if line.startswith("Default Sink:"):
+                sink = line.split(":", 1)[1].strip()
+                break
+        report.append(("ok", f"Speakers/audio server: running (default sink: {sink or 'unknown'})."))
+    else:
+        report.append(("warn", "Audio server control (pactl) not available; speakers not verified here."))
+    bind_ok, bind_out = _run_quiet(
+        ["xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-p", PUSHTOTALK_PROPERTY])
+    if bind_ok and bind_out.strip():
+        report.append(("ok", f"Push-to-talk binding: set ({PUSHTOTALK_PROPERTY.rsplit('/', 1)[-1]})."))
+    elif bind_ok:
+        report.append(("warn", "Push-to-talk binding: not set. Run: python -m backend.app.cli pushtotalk bind"))
+    else:
+        report.append(("warn", f"xfconf-query not available (not an XFCE session?): push-to-talk not checked ({bind_out})."))
+    report.append(("ok", "Browser speech (listening and voice) is verified inside the app, not here."))
+    return report
+
+
+@main.command()
+@click.argument("action", type=click.Choice(["bind", "unbind", "status"]))
+def pushtotalk(action):
+    """XFCE push-to-talk: a keyboard shortcut opens Ultron ready to listen (bind / unbind / status).
+
+    The binding is created with YOUR permission, never automatically, and it is
+    reported by doctor afterwards."""
+    if action == "status":
+        ok, out = _run_quiet(["xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-p", PUSHTOTALK_PROPERTY])
+        if ok and out.strip():
+            click.echo(f"✓ Push-to-talk is bound ({PUSHTOTALK_PROPERTY.rsplit('/', 1)[-1]}): {out.strip()}")
+        elif ok:
+            click.echo("Push-to-talk is not bound. Run: python -m backend.app.cli pushtotalk bind")
+        else:
+            click.echo(f"✗ Cannot check the binding: {out}")
+        return
+    ok, out = _run_quiet(["xfconf-query", "-c", "xfce4-keyboard-shortcuts"])
+    if not ok and "not installed" in out:
+        click.echo(click.style(f"✗ xfconf-query is missing ({out}); push-to-talk needs an XFCE session.", fg="red"))
+        sys.exit(1)
+    if action == "bind":
+        ok, out = _run_quiet([
+            "xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-n", "-t", "string",
+            "-p", PUSHTOTALK_PROPERTY, "-s", f'xdg-open "{_pushtotalk_url()}"',
+        ])
+        if ok:
+            click.echo(click.style("✓ Push-to-talk bound: Ctrl+Super+Space opens Ultron ready to listen "
+                                   f"({_pushtotalk_url()}). The browser may ask for one click the first time.", fg="green"))
+        else:
+            click.echo(click.style(f"✗ Binding failed: {out}", fg="red"))
+            sys.exit(1)
+    else:
+        ok, out = _run_quiet([
+            "xfconf-query", "-c", "xfce4-keyboard-shortcuts", "-r", "-n", "-p", PUSHTOTALK_PROPERTY,
+        ])
+        if ok:
+            click.echo("✓ Push-to-talk binding removed.")
+        else:
+            click.echo(click.style(f"✗ Unbind failed: {out}", fg="red"))
+            sys.exit(1)
+
+
+@main.command()
+def acceptance():
+    """Print the honest owner checklist: what only the REAL machine can verify."""
+    click.echo(click.style("=== OWNER ACCEPTANCE CHECKLIST (real Arch + XFCE machine) ===", fg="cyan", bold=True))
+    click.echo("Fill these in by hand. The sandbox cannot prove any of them.\n")
+    items = [
+        ("Microphone heard", "Open the app, press the mic, say 'hey Ultron' — words appear on screen."),
+        ("Speakers heard", "Ask 'system status' — the answer is audible, not just text."),
+        ("Voice switch", "Say 'hey Zora' after waking — she answers in her own voice."),
+        ("Welcome-back briefing", "Leave the tab for 2+ hours, come back — the briefing speaks (voice + text)."),
+        ("Push-to-talk", "Run: python -m backend.app.cli pushtotalk bind — then press Ctrl+Super+Space anywhere."),
+        ("Autostart at login", "Run: python -m backend.app.cli autostart on — log out and back in; Ultron is up."),
+        ("Morning briefing", "Next morning: the daily briefing is spoken and shows today's tasks."),
+        ("Performance", "With Ultron open, the desktop still feels responsive (8GB RAM norm)."),
+    ]
+    for index, (title, how) in enumerate(items, 1):
+        click.echo(f"  [ ] {index}. {title}\n      How to check: {how}")
+    click.echo("\nAnything that fails: run 'python -m backend.app.cli doctor' — section 7 shows the audio facts.")
+
 
 @main.command()
 @click.option("--restore", is_flag=True, help="Restore the database from a backup file.")

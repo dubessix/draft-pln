@@ -48,10 +48,10 @@ export default function SemanticCodeGraphWidget() {
   }, []);
 
   return (
-    <div className="flex flex-col h-full w-full font-mono text-[10px] text-white/90 p-4 space-y-4 overflow-y-auto custom-scrollbar">
+    <div className="flex flex-col gap-2.5">
       
       {/* Header */}
-      <div className="flex justify-between items-center border-b border-white/5 pb-2">
+      <div className="uw-section-title">
         <span className="flex items-center gap-1.5 text-[11px] font-bold tracking-widest text-[#7DD3FC] uppercase">
           <Workflow size={13} strokeWidth={1.8} aria-hidden="true" />
           Semantic Code Graph
@@ -69,7 +69,7 @@ export default function SemanticCodeGraphWidget() {
       </div>
 
       {/* Inputs selector panel */}
-      <div className="space-y-2 bg-white/[0.01] border border-white/5 p-2 rounded-sm text-[8px] uppercase">
+      <div className="uw-section">
         <div className="flex justify-between items-center gap-2">
           <select
             value={queryType}
@@ -96,7 +96,7 @@ export default function SemanticCodeGraphWidget() {
         {/* Dynamic fields based on selection */}
         {queryType === 'search' || queryType === 'callers' ? (
           <div>
-            <label className="text-white/40 block mb-1">Target Symbol</label>
+            <label className="uw-label">Target Symbol</label>
             <input 
               type="text" 
               placeholder="e.g. get_db_connection"
@@ -109,7 +109,7 @@ export default function SemanticCodeGraphWidget() {
 
         {queryType === 'dependencies' ? (
           <div>
-            <label className="text-white/40 block mb-1">Target Module Path</label>
+            <label className="uw-label">Target Module Path</label>
             <input 
               type="text" 
               placeholder="e.g. backend/app/main.py"
@@ -136,19 +136,19 @@ export default function SemanticCodeGraphWidget() {
             <div className="space-y-2">
               <div className="grid grid-cols-4 gap-2 text-center text-[7px]">
                 <div className="bg-white/5 p-1 rounded-sm">
-                  <div className="text-white/40">Files</div>
+                  <div className="uw-item-sub">Files</div>
                   <div className="font-bold text-white text-[9px]">{results.stats.files_indexed}</div>
                 </div>
                 <div className="bg-white/5 p-1 rounded-sm">
-                  <div className="text-white/40">Classes</div>
+                  <div className="uw-item-sub">Classes</div>
                   <div className="font-bold text-white text-[9px]">{results.stats.total_classes}</div>
                 </div>
                 <div className="bg-white/5 p-1 rounded-sm">
-                  <div className="text-white/40">Funcs</div>
+                  <div className="uw-item-sub">Funcs</div>
                   <div className="font-bold text-white text-[9px]">{results.stats.total_functions}</div>
                 </div>
                 <div className="bg-white/5 p-1 rounded-sm">
-                  <div className="text-white/40">Imports</div>
+                  <div className="uw-item-sub">Imports</div>
                   <div className="font-bold text-white text-[9px]">{results.stats.total_imports}</div>
                 </div>
               </div>

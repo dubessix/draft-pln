@@ -31,23 +31,24 @@ export default function MarketWidget() {
   useEffect(() => { load(); }, []);
 
   return (
-    <div className="space-y-2 font-mono text-[10px]">
-      <div className="flex justify-between text-[7px] uppercase tracking-widest text-white/40 font-bold">
-        <span>Market quotes {source && `· ${source}`}</span>
-        <button onClick={load} className={status === 'unavailable' ? 'text-rose-400' : 'text-emerald-400'}>
-          {status === 'loading' ? 'loading…' : status === 'unavailable' ? 'retry' : 'LIVE'}
-        </button>
+    <div className="flex flex-col gap-2.5">
+      <div className="uw-section-title">
+        <span>Market quotes {source && <span className="uw-muted">· {source}</span>}</span>
+        <span className={`uw-pill ${status === 'ready' ? 'uw-pill-ok' : status === 'unavailable' ? 'uw-pill-err' : ''}`}>
+          {status === 'loading' ? 'loading…' : status === 'unavailable' ? 'down' : 'live'}
+        </span>
+        <button type="button" onClick={load} className="uw-btn uw-btn-ghost uw-btn-sm">Retry</button>
       </div>
-      {status === 'unavailable' && <p className="text-[9px] text-rose-300">Unavailable: {error}</p>}
-      {status === 'ready' && coins.length === 0 && <p className="text-[9px] text-white/30">Provider returned no valid quotes.</p>}
-      <div className="space-y-1.5">
+      {status === 'unavailable' && <p className="uw-error" role="alert">Unavailable: {error}</p>}
+      {status === 'ready' && coins.length === 0 && <p className="uw-empty">Provider returned no valid quotes.</p>}
+      <div className="uw-list">
         {coins.map((coin) => {
           const change = coin.change_24h;
           return (
-            <div key={coin.asset} className="flex items-center justify-between border border-white/5 bg-white/[0.01] p-2 rounded-sm">
-              <span className="text-[#F5F5F7]">{coin.symbol}/USD</span>
+            <div key={coin.asset} className="uw-item">
+              <span className="uw-item-title">{coin.symbol}/USD</span>
               <span className="flex items-center gap-2">
-                <span className="text-white/70">${Number(coin.price_usd).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                <span className="uw-item-title" style={{ color: 'rgba(255,255,255,0.75)' }}>${Number(coin.price_usd).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
                 <span className={change == null ? 'text-white/40' : change >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
                   {change == null ? 'Unavailable' : `${change > 0 ? '+' : ''}${Number(change).toFixed(2)}%`}
                 </span>

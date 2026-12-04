@@ -1,37 +1,23 @@
 import React, { useState } from 'react';
-import LeftPanel from './LeftPanel';
 import { DiagramDraft, WritingDraft } from './DraftWorkspaces';
+import FetchPageCard from './FetchPageCard';
+import VisualDraw from './VisualDraw';
+import YourWorldPanel from './YourWorldPanel';
 import { WIDGET_REGISTRY } from './widgets/WidgetManager';
 
-const sections = ['System', 'Project', 'Today', 'Tools'];
-
-export function SidebarTabs({ systemMetrics, backendStatus, toggleWidget, widgetState = {} }) {
-  const [section, setSection] = useState('System');
-  const groups = {
-    Project: Object.entries(WIDGET_REGISTRY).filter(([id, item]) => item.category === 'developer' || ['file_explorer', 'semantic_code_graph', 'code_optimizer'].includes(id)),
-    Today: Object.entries(WIDGET_REGISTRY).filter(([id, item]) => item.category === 'productivity' || ['reminder', 'notification'].includes(id)),
-    Tools: Object.entries(WIDGET_REGISTRY),
-  };
-  const selectTab = (event, index) => {
-    const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (!direction && !['Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1 : (index + direction + sections.length) % sections.length;
-    setSection(sections[next]);
-    event.currentTarget.parentElement.children[next].focus();
-  };
-  return <aside className="workspace-sidebar" aria-label="Workspace sidebar">
-    <div className="sidebar-tabs" role="tablist" aria-label="Sidebar sections">
-      {sections.map((name, index) => <button key={name} id={`sidebar-${name}`} role="tab" aria-selected={section === name} aria-controls="sidebar-content" tabIndex={section === name ? 0 : -1} onKeyDown={event => selectTab(event, index)} onClick={() => setSection(name)}>{name}</button>)}
-    </div>
-    <div id="sidebar-content" role="tabpanel" aria-labelledby={`sidebar-${section}`} className="sidebar-content" tabIndex={0}>
-      {section === 'System' ? <LeftPanel systemMetrics={systemMetrics} backendStatus={backendStatus} /> : <>
-        <h2>{section === 'Project' ? 'Project tools' : section === 'Today' ? 'Daily workspace' : 'Existing tool panels'}</h2>
-        <p className="workspace-hint">{section === 'Project' ? 'Open a tool to select its project or folder. There is no shared project selection yet.' : 'Open an existing panel. Tool availability depends on backend configuration and permissions.'}</p>
-        <div className="sidebar-tool-list">{groups[section].map(([id, item]) => <button key={id} onClick={() => toggleWidget?.(id)} aria-pressed={Boolean(widgetState[id]?.visible)}><span>{item.title}</span><span aria-hidden="true">↗</span></button>)}</div>
-      </>}
-    </div>
-  </aside>;
+/**
+ * SidebarTabs — the left column of the ref layout: YOUR WORLD | SYSTEM.
+ * (All widgets stay reachable through the docked rail; the tool-list tabs
+ * retired here live on as rail icons — nothing was removed.)
+ */
+export function SidebarTabs({ systemMetrics, backendStatus, activePersonality }) {
+  return (
+    <YourWorldPanel
+      systemMetrics={systemMetrics}
+      backendStatus={backendStatus}
+      activePersonality={activePersonality}
+    />
+  );
 }
 
 export function CoreLinks({ onNavigate }) {
@@ -46,17 +32,23 @@ export function WorkspaceDeck({ toggleWidget, codingLog = [], coreSection, onCor
   const content = {
     Diagram: ['Diagram workspace', 'Create a simple sequential diagram from your own steps.', 'semantic_code_graph', 'Open existing code graph'],
     Write: ['Writing workspace', 'Create a local draft and download it as text.'],
-    Sources: ['Research workspace', 'Open the existing research tool. Page-to-notes integration and source cards are planned for a later phase.', 'deep_research', 'Open existing research'],
+    Sources: ['Research workspace', 'Fetch a page and read its real text, then save it as a local note. Or open the existing research tool.', 'deep_research', 'Open existing research'],
     Code: ['Development workspace', 'Open the existing coding tool. Commands and file changes remain subject to backend permissions.', 'coding', 'Open existing coding tool'],
   };
   const core = {
     Memory: ['Memory console', 'Inspect the existing memory panel. New provenance and project-scoping controls come later.', 'memory', 'Open memory console'],
-    Skills: ['Existing skills and tools', 'The left Tools tab and launcher contain existing panels. A reviewed capability library comes later.', 'universal_search', 'Open existing search'],
+    Skills: ['Existing skills and tools', 'The rail and launcher contain existing panels. A reviewed capability library comes later.', 'universal_search', 'Open existing search'],
     Projects: ['Project tools', 'Choose a folder using the file explorer. A shared project selector is not connected yet.', 'file_explorer', 'Open file explorer'],
     Settings: ['Controls and privacy', 'Voice, personality, coding mode, and Stop remain above. Provider configuration remains in the existing setup flow. No new permissions or screen/camera capture are enabled.'],
   };
   const [title, description, widget, label] = coreSection ? core[coreSection] : content[tab];
-  return <section className="workspace-deck" aria-label="Main workspace">
+  return <section className="workspace-deck" aria-label="Visual Hub">
+    <div className="hub-header" aria-label="Visual Hub status">
+      <span className="hub-dot" aria-hidden="true" />
+      <span className="hub-name">VISUAL HUB</span>
+      <span className="hub-status">{coreSection ? 'Module' : 'Ready'}</span>
+      <span className="hub-tabs-hint">{tabs.join(' · ')}</span>
+    </div>
     <div className="deck-tabs" role="tablist" aria-label="Workspace views">{tabs.map((name, index) => <button key={name} id={`deck-${name}`} role="tab" tabIndex={tab === name ? 0 : -1} aria-selected={!coreSection && tab === name} aria-controls="deck-content" onClick={() => { setTab(name); onCoreSection(null); }} onKeyDown={event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
@@ -68,6 +60,8 @@ export function WorkspaceDeck({ toggleWidget, codingLog = [], coreSection, onCor
       <p>{description}</p>
       <div hidden={Boolean(coreSection) || tab !== 'Diagram'}><DiagramDraft /></div>
       <div hidden={Boolean(coreSection) || tab !== 'Write'}><WritingDraft /></div>
+      {!coreSection && tab === 'Diagram' && <VisualDraw toggleWidget={toggleWidget} />}
+      {!coreSection && tab === 'Sources' && <FetchPageCard />}
       {!coreSection && tab === 'Code' && codingLog.length > 0 && <pre>{codingLog.slice(-3).join('\n')}</pre>}
       {widget && WIDGET_REGISTRY[widget] && <button className="workspace-action" onClick={() => toggleWidget?.(widget)}>{label} ↗</button>}
       {coreSection && <button className="workspace-action" onClick={() => onCoreSection(null)}>Back to workspace</button>}

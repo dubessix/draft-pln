@@ -72,6 +72,7 @@ TOOL_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("manage_reminder", "action=create|list|snooze|dismiss|delete, ?title, ?target_time +10m or ISO, ?reminder_id"),
             ("manage_task", "action=create|list|update_status|update_priority|delete, ?title, ?priority, ?status, ?due_date, ?task_id"),
+            ("manage_note", "action=create|list|search|delete, ?title, ?content, ?query: local notes"),
             ("manage_calendar", "action=create|plan|mark|shift|list|delete, ?title, ?start_time, ?end_time, ?blocks, ?minutes, ?event_id"),
             ("daily_briefing", "(none): weather, tasks, schedule, news"),
             ("manage_memory", "action=search|remember|list|forget|correct, ?content, ?memory_id: past chats, owner facts"),
@@ -82,6 +83,7 @@ TOOL_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         "Web",
         (
             ("google_search", "query: live web results to answer from"),
+            ("fetch_page", "url, ?max_chars: fetch a page directly, readable text"),
             ("news_search", "?query, ?count<=10: current headlines"),
             ("tavily_research", "query: deeper multi-source research"),
             ("read_current_page", "?url, ?which: text of open tab or url"),
@@ -180,6 +182,7 @@ ONE_CALL_TOOLS: dict[str, frozenset[str] | None] = {
     "browser_tabs": frozenset({"switch", "mute", "unmute", "sleep", "reopen", "dedupe"}),
     "manage_reminder": frozenset({"create", "snooze", "dismiss"}),
     "manage_task": frozenset({"create", "update_status", "update_priority"}),
+    "manage_note": frozenset({"create", "delete"}),
     "manage_calendar": frozenset({"create", "mark", "shift"}),
     "pc_control": frozenset({"volume", "mute", "unmute", "brightness", "lock"}),
     "clipboard": frozenset({"write", "save"}),

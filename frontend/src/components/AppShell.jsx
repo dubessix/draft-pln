@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Code2, KeyRound, Mic, Orbit, Server, Square, Infinity as InfinityIcon } from 'lucide-react';
 import { SidebarTabs, CoreLinks, WorkspaceDeck } from './WorkspacePanels';
 import RightPanel from './RightPanel';
 import ApprovalCard from './ApprovalCard';
 import BlobCanvas from './BlobCanvas';
 import WidgetRail from './WidgetRail';
+import ErrorBoundary from './ErrorBoundary';
 import useVoice from '../hooks/useVoice';
+import { api } from '../api';
 
 const ALWAYS_LISTEN_KEY = 'ultron.alwaysListen';
 const NO_SOUND_TEXT = 'Listening, but no sound reaches the mic. Check Settings, Sound, Input and pick your microphone.';
@@ -97,6 +99,19 @@ export default function AppShell({
   // Owner bug: after a reload infinity stayed lit but the mic was OFF, so he
   // talked to a deaf Ultron. Infinity remembered ON now also turns the mic on.
   const [voiceEnabled, setVoiceEnabled] = useState(() => alwaysListen);
+  // Cycle 3 (PH 3.1): the listening language follows the owner's saved voice
+  // preference; '' keeps the build default until the preference arrives.
+  const [recognitionLang, setRecognitionLang] = useState('');
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const data = await api('/api/voice/language');
+        if (live && data && typeof data.language === 'string') setRecognitionLang(data.language);
+      } catch (_error) { /* offline: the build default stays */ }
+    })();
+    return () => { live = false; };
+  }, []);
   const voice = useVoice({
     enabled: voiceEnabled,
     paused: Boolean(voicePaused),
@@ -104,6 +119,7 @@ export default function AppShell({
     alwaysListen,
     listenForStop: Boolean(voiceStopListening),
     onStop: () => onStopJob?.(),
+    recognitionLang,
     onCommand: (cmd) => {
       if (handleVoiceCommand) handleVoiceCommand(cmd);
     }
@@ -251,8 +267,8 @@ export default function AppShell({
       {/* 2. THREE-PANEL CORE GRID WORKSPACE */}
       <div className="ultron-grid z-10 grid min-h-0 flex-1 grid-cols-12 items-stretch gap-4 overflow-hidden 2xl:gap-5">
         
-        {/* Left column: Relational resource meters */}
-        <SidebarTabs systemMetrics={systemMetrics} backendStatus={backendStatus} toggleWidget={toggleWidget} widgetState={widgetState} />
+        {/* Left column: YOUR WORLD | SYSTEM (ref layout, real data) */}
+        <SidebarTabs systemMetrics={systemMetrics} backendStatus={backendStatus} toggleWidget={toggleWidget} widgetState={widgetState} activePersonality={activePersonality} />
 
         {/* Center column: HTML5 Canvas particle loop & concentric orbital rings */}
         <div className="workspace-center">
@@ -471,12 +487,13 @@ export default function AppShell({
       
       {Object.keys(widgetState).map(key => {
         const widget = widgetState[key];
-        if (!widget.visible) return null;
+        if (!widget?.visible) return null;
         
         const config = WIDGET_REGISTRY[key];
         if (!config) return null;
         
         return (
+          <ErrorBoundary key={key} label={config.title}>
           <WidgetContainer 
             key={key}
             widgetId={key}
@@ -501,6 +518,7 @@ export default function AppShell({
               )}
             </React.Suspense>
           </WidgetContainer>
+          </ErrorBoundary>
         );
       })}
 

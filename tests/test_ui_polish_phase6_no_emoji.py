@@ -28,15 +28,15 @@ class TestNoVisibleEmoji(unittest.TestCase):
             "components/AppShell.jsx": ("Code2", "Check", "Mic"),
             "components/NotificationToast.jsx": ("X",),
             "components/RightPanel.jsx": ("CircleCheck", "Send", "ChevronRight"),
-            "components/widgets/CalendarWidget.jsx": ("X",),
+            "components/widgets/CalendarWidget.jsx": ("CalendarDays", "Trash2"),
             "components/widgets/CodeOptimizerWidget.jsx": ("Zap",),
             "components/widgets/CodingWidget.jsx": ("Code2",),
             "components/widgets/FileExplorerWidget.jsx": ("Folder", "FileText"),
-            "components/widgets/ReminderWidget.jsx": ("Clock3", "X"),
+            "components/widgets/ReminderWidget.jsx": ("Clock3", "Trash2"),
             "components/widgets/SecurityGuardianWidget.jsx": ("ShieldCheck",),
             "components/widgets/SemanticCodeGraphWidget.jsx": ("Workflow",),
             "components/widgets/TerminalWidget.jsx": ("Lightbulb",),
-            "components/widgets/TodoWidget.jsx": ("Check", "X"),
+            "components/widgets/TodoWidget.jsx": ("ListTodo", "Plus", "Trash2"),
         }
         for relative, icons in required.items():
             source = (FRONTEND / relative).read_text(encoding="utf-8")

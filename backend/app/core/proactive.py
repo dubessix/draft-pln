@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
+import yaml
+
 IMPORTANT = frozenset({"exam", "deadline", "interview", "appointment"})
 ACTIVE_MINUTES = 20
 RAM_HIGH, RAM_REARM, RAM_MINUTES = 90.0, 80.0, 5
@@ -107,9 +109,20 @@ def _active(now: _dt.datetime) -> bool:
     return seen is not None and 0 <= (now - seen).total_seconds() <= ACTIVE_MINUTES * 60
 
 
-def _item(kind: str, title: str, speech: str, now: _dt.datetime) -> dict:
+# Cycle 2 (F1): kinds that are HER moments — care arrives in Zora's voice.
+_CARE_KINDS = frozenset({"care", "stress_care", "debrief"})
+
+
+def _item(kind: str, title: str, speech: str, now: _dt.datetime,
+          personality: Optional[str] = None) -> dict:
+    """One proactive moment. Cycle 2 (F1): every moment carries its personality —
+    care moments arrive as Zora (FRIDAY), system moments stay Ultron (JARVIS).
+    One voice per spoken moment; the frontend speak path honours the tag."""
+    if personality is None:
+        personality = "zora" if kind in _CARE_KINDS else "ultron"
     # "minutes" only makes the screen's message id unique (it is not a countdown here)
     return {"type": "heads_up", "kind": kind, "title": title, "speech": speech,
+            "personality": personality,
             "minutes": int(now.timestamp() // 60)}
 
 
@@ -305,6 +318,161 @@ def event_checks(now: _dt.datetime, events: list[dict], state: dict, owner: str,
 
 
 # --------------------------------------------------------------------------- entry points
+_STRESS_LINE_ORDER = ("frustration", "late_night", "errors", "deletes")
+
+
+def _stress_line(record: dict, owner: str) -> str:
+    """One gentle line from the real recorded signal kinds. Care, never clinical."""
+    kinds = [str(k) for k in (record.get("kinds") or [])]
+    chosen = next((k for k in _STRESS_LINE_ORDER if k in kinds), "")
+    if chosen == "frustration":
+        return (f"{owner}, rough day, I could tell. Whatever kept breaking, it is not on you. "
+                "Let us pick it up fresh, one small step at a time.")
+    if chosen == "late_night":
+        return (f"{owner}, you have been pushing hard into the night and things kept going wrong. "
+                "Leave it with me now. Even one small step tomorrow counts.")
+    if chosen == "errors":
+        return (f"{owner}, that kept failing on you today. It is the code, not you. "
+                "Say the word and we will go through it together.")
+    if chosen == "deletes":
+        return (f"{owner}, a lot got undone today. Starting over is not losing. "
+                "I kept your notes safe, so nothing is really gone.")
+    return (f"{owner}, it felt like a heavy stretch just now. I am here when you want to "
+            "continue, and I will keep everything safe meanwhile.")
+
+
+def stress_care(now: _dt.datetime, state: dict, owner: str, active: bool) -> list[dict]:
+    """Cycle 1 PH 1.3: when a real stress record exists, care arrives ONCE, gently.
+    Quiet hours respected (only when he is active); never repeats for one record."""
+    try:
+        from backend.app.emotion.signal_analyzer import latest_unsurfaced_stress
+
+        record = latest_unsurfaced_stress(now)
+        if not record:
+            return []
+        key = f"stress|{record.get('id')}"
+        if _said(state, key):
+            return []
+        if not active:
+            return []
+        line = _stress_line(record, owner)
+        _mark(state, key, now)
+        _remember_line(state, "stress_care", line, now)
+        return [_item("stress_care", "Thinking of you", line, now)]
+    except Exception:
+        return []
+
+
+# --------------------------------------------------------------------------- evening debrief
+DEBRIEF_WINDOW = (19, 22)  # 7 PM to just before quiet hours; spoken-once per day
+
+
+def _zora_config() -> dict:
+    """The owner's opt-in switches for Zora's care features (config.yaml)."""
+    try:
+        from backend.app.install_paths import CONFIG_PATH
+
+        with open(CONFIG_PATH, "r", encoding="utf-8") as handle:
+            config = yaml.safe_load(handle) or {}
+        section = config.get("zora")
+        return section if isinstance(section, dict) else {}
+    except Exception:
+        return {}
+
+
+def _debrief_data(now: _dt.datetime) -> dict:
+    """Real local data only: today's journal actions + tasks still open today."""
+    try:
+        from backend.app.core import action_journal
+
+        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        done: list[str] = []
+        for entry in action_journal.recent(40):
+            try:
+                acted = _dt.datetime.fromtimestamp(float(entry.get("at")), tz=_dt.timezone.utc).astimezone()
+            except (TypeError, ValueError, OSError):
+                continue
+            if entry.get("undone") or acted < day_start:
+                continue
+            summary = " ".join(str(entry.get("summary") or "").split())[:70]
+            if summary and summary not in done:
+                done.append(summary)
+        done = done[:2]
+    except Exception:
+        done = []
+    open_today: list[dict] = []
+    try:
+        from backend.app.database.db import get_db_connection
+
+        end_of_day = now.replace(hour=23, minute=59, second=59)
+        with get_db_connection() as conn:
+            rows = conn.execute(
+                "SELECT title, due_date, priority FROM project_tasks "
+                "WHERE status != 'done' LIMIT 200")
+            for row in rows:
+                text = str(row["due_date"] or "").strip().replace("Z", "+00:00")
+                try:
+                    if len(text) == 10:
+                        parsed = _dt.datetime.combine(_dt.date.fromisoformat(text), _dt.time(23, 59)).astimezone()
+                    else:
+                        parsed = _dt.datetime.fromisoformat(text)
+                        parsed = parsed.astimezone() if parsed.tzinfo else parsed.astimezone()
+                except ValueError:
+                    continue
+                if parsed is not None and parsed <= end_of_day:
+                    open_today.append({"title": row["title"], "due": parsed})
+    except Exception:
+        open_today = []
+    open_today.sort(key=lambda t: t["due"])
+    return {"done": done, "open_today": open_today}
+
+
+def _debrief_speech(data: dict, now: _dt.datetime, owner: str) -> str:
+    """At most five sentences, only what is true today. Empty when nothing is."""
+    parts: list[str] = []
+    done = data.get("done") or []
+    open_today = data.get("open_today") or []
+    if done:
+        joiner = " and " if len(done) == 2 else ""
+        first = f"{len(done)} thing{'s' if len(done) > 1 else ''} got done today — {done[0]}"
+        if len(done) > 1:
+            first = f"{len(done)} things got done today — {done[0]}{joiner}{done[1]}"
+        parts.append(first + ".")
+    if open_today:
+        slipped = sum(1 for t in open_today if t["due"] < now)
+        first_title = " ".join(str(open_today[0]["title"]).replace("_", " ").split())[:70]
+        if slipped:
+            parts.append(f"{slipped} slipped past their time, {owner} — that happens, no weight on it.")
+        parts.append(f"Still open for today: {first_title}.")
+    if not parts:
+        return ""  # honesty rule: nothing true to say, she stays quiet
+    if open_today:
+        parts.append("Tomorrow we start with the first one, small and easy.")
+    parts.append("I will keep everything safe tonight. Rest well, " + owner + ".")
+    return " ".join(parts[:5])
+
+
+def evening_debrief(now: _dt.datetime, state: dict, owner: str, active: bool) -> list[dict]:
+    """F4: once a day in the early evening, Zora wraps the day with him — opt-in."""
+    try:
+        if not _zora_config().get("evening_debrief"):
+            return []
+        low, high = DEBRIEF_WINDOW
+        if not (low <= now.hour < high) or not active:
+            return []
+        key = f"debrief|{now.date().isoformat()}"
+        if _said(state, key):
+            return []
+        speech = _debrief_speech(_debrief_data(now), now, owner)
+        if not speech:
+            return []
+        _mark(state, key, now)
+        _remember_line(state, "debrief", speech, now)
+        return [_item("debrief", "Evening debrief", speech, now)]
+    except Exception:
+        return []
+
+
 def run_checks(owner: str = "Sir", *, helper_connected: bool = False,
                now: Optional[_dt.datetime] = None, readings: Optional[PcReadings] = None,
                events: Optional[list[dict]] = None) -> list[dict]:
@@ -321,6 +489,8 @@ def run_checks(owner: str = "Sir", *, helper_connected: bool = False,
             state = _load()
             out = pc_checks(now, readings, state, owner, helper_connected=helper_connected, active=active)
             out += event_checks(now, events, state, owner, active=active)
+            out += stress_care(now, state, owner, active=active)
+            out += evening_debrief(now, state, owner, active=active)
             _save(state)
         return out
     except Exception as exc:

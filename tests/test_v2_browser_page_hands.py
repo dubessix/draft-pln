@@ -77,7 +77,7 @@ class TestBrainCanFindThem(unittest.TestCase):
         menu = build_tool_menu(ToolRegistry().get_registered_ids())
         self.assertIn("browser_page(action=look|click|type|scroll", menu)
         self.assertIn("screenshot(?question, ?image_path", menu)
-        self.assertLess(len(menu) // 4, 1100)
+        self.assertLess(len(menu) // 4, 1200)  # V2.1: +manage_note +fetch_page
 
     def test_words_attach_the_full_schemas(self):
         from backend.app.tools.context_builder import ToolContextBuilder

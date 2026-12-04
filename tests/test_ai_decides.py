@@ -169,11 +169,15 @@ class TestSwitchMode(ApiCase):
 class TestNoMoreWordGates(ApiCase):
     def test_every_turn_reaches_the_ai_with_its_tools(self):
         self.script = lambda prompt, conv: reply("Sure.")
-        for text in ("hi", "123", "ok", "open code"):
-            self.chat(text)
-            self.assertIn("use_tool", self.brain_calls[-1]["tools"], text)
-            self.assertIn("switch_mode", self.brain_calls[-1]["system"], text)
-        self.assertEqual(len(self.brain_calls), 4)
+        # V2.1: with zero provider keys the local command engine handles
+        # deterministic commands ("open code"); this test verifies the AI path,
+        # so simulate a configured provider.
+        with patch("backend.app.brain.api_key_manager.APIKeyManager.has_real_key", return_value=True):
+            for text in ("hi", "123", "ok", "open code"):
+                self.chat(text)
+                self.assertIn("use_tool", self.brain_calls[-1]["tools"], text)
+                self.assertIn("switch_mode", self.brain_calls[-1]["system"], text)
+            self.assertEqual(len(self.brain_calls), 4)
 
     def test_panels_open_only_when_the_ai_chooses(self):
         self.script = lambda prompt, conv: reply("Your calendar is empty today.")
